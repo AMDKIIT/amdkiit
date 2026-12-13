@@ -1,0 +1,44 @@
+# K5-b: two images of the O2 cell along the first edge, k = 0.
+# FFT_MESH is twice the 36 x 30 x 30 mesh of k5b_o2_prim on the doubled edge.
+# The primitive triplet is 5 up + 7 down. Two images with the same spin
+# direction are 10 up + 14 down, so MULTIPLICITY is 5.
+TASK: WAVEFUNCTION_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MINIMIZER: CONJUGATE_GRADIENT
+    MAX_STEPS: 2
+    GRAD_CUTOFF: 1.0e-7
+INITIALIZATION:
+  WAVEFUNCTION: ATOMIC
+  OPEN_SHELL: true
+  MULTIPLICITY: 5
+SYMMETRY: ORTHORHOMBIC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION:
+    - 12.0
+    - 5.0
+    - 4.5
+  ANGLE:
+    - 90
+    - 90
+    - 90
+INPUT:
+  COORDINATES_FILE: input_coordinate.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 20.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: O
+    PP_FILE: O_MT_LDA.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+DFT:
+  XC: XC_LDA_XC_TETER93
+FFT_MESH: [72, 30, 30]
+KPOINTS:
+  UNIT: CRYSTAL
+  LIST:
+    - [0.0, 0.0, 0.0, 1.0]

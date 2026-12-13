@@ -1,0 +1,67 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 22, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build-${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gnu-release",
+      "displayName": "GNU Release (system packages)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "USE_MKL": "OFF"
+      }
+    },
+    {
+      "name": "gnu-release-homebrew",
+      "displayName": "GNU Release with Homebrew prefix (macOS)",
+      "inherits": "gnu-release",
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "/opt/homebrew;/opt/homebrew/opt/openblas"
+      }
+    },
+    {
+      "name": "intel-mkl-release",
+      "displayName": "Intel oneAPI + MKL Release",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "USE_INTEL": "ON",
+        "USE_MKL": "ON"
+      }
+    },
+    {
+      "name": "debug-checks",
+      "displayName": "Debug with runtime checks",
+      "inherits": "gnu-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "gnu-release",
+      "configurePreset": "gnu-release"
+    },
+    {
+      "name": "gnu-release-homebrew",
+      "configurePreset": "gnu-release-homebrew"
+    },
+    {
+      "name": "intel-mkl-release",
+      "configurePreset": "intel-mkl-release"
+    },
+    {
+      "name": "debug-checks",
+      "configurePreset": "debug-checks"
+    }
+  ]
+}

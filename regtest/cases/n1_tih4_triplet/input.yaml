@@ -1,0 +1,44 @@
+# N1 TiH4 triplet. Cutoff 40 Ry (the production default is 80; the integral
+# and the Gamma-versus-k identity do not need it). 16 valence electrons,
+# multiplicity 3.
+TASK: WAVEFUNCTION_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MINIMIZER: CONJUGATE_GRADIENT
+    MAX_STEPS: 2
+    GRAD_CUTOFF: 1.0e-8
+INITIALIZATION:
+  WAVEFUNCTION: ATOMIC
+  OPEN_SHELL: true
+  MULTIPLICITY: 3
+SYMMETRY: CUBIC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION:
+    - 9.0
+    - 9.0
+    - 9.0
+  ANGLE:
+    - 90
+    - 90
+    - 90
+INPUT:
+  COORDINATES_FILE: input_coordinate.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 40.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: Ti
+    PP_FILE: Ti_ONCV_PBE.upf
+    LMAX: D
+  LABEL2:
+    ATOM: H
+    PP_FILE: H_ONCV_PBE.upf
+    LMAX: P
+DFT:
+  EXCHANGE: GGA_X_PBE
+  CORRELATION: GGA_C_PBE
+OUTPUT:
+  DEBUG: true

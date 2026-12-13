@@ -1,0 +1,280 @@
+! -----------------------------------------------------------------------------
+! Davidson SCF for Born-Oppenheimer molecular dynamics at Gamma.
+! The wavefunction and geometry tasks keep using scf_davidson unchanged.
+! -----------------------------------------------------------------------------
+MODULE scf_davidson_md_mod
+  USE kinds, ONLY: dp
+  IMPLICIT NONE
+  PRIVATE
+  PUBLIC :: scf_davidson_md
+
+CONTAINS
+
+  SUBROUTINE apply_h_scf(nvec, psi_in, hpsi_out)
+    USE apply_h_mod, ONLY: apply_H
+    INTEGER, INTENT(IN) :: nvec
+    COMPLEX(dp), INTENT(IN)  :: psi_in(:,:)
+    COMPLEX(dp), INTENT(OUT) :: hpsi_out(:,:)
+    CALL apply_H(nvec, psi_in, hpsi_out)
+  END SUBROUTINE apply_h_scf
+
+  SUBROUTINE scf_davidson_md(geo_step)
+  ! Purpose: closed-shell Gamma Davidson SCF for one molecular-dynamics step,
+  !   followed by the ionic forces that the MD integrator uses.
+  ! Equation: the SCF is the Gamma Davidson loop: Pulay mixing of rho(G),
+  !   adaptive ethr, and density residual
+  !   Omega * sum_{half, G/=0} 4*pi |drho|^2 / |G|^2.
+  !   Forces are the geometry Davidson forces: e_sr, local_pp_forces, and
+  !   the nonlocal force of the pseudopotential in use.
+  ! Arguments: geo_step, intent(in), MD step index, printed like the SCF step.
+  ! Parallelisation: same rank sums as the Gamma Davidson SCF.
+  ! Spec section: Davidson Phase 5 SCF; MD uses those orbitals and forces.
+    USE parallel_env, ONLY: ionode, n_cp_grps
+    USE run_control, ONLY: dav, TASK_OPTION, read_restart, tfor, use_mts
+    USE cell_types, ONLY: g0_stat, g0_ip, gamma_point, hg, ngpw_l, ngrho_l, &
+         twopibya2, cell_volume
+    USE electronic_state, ONLY: orb, nstate, occ, rho, rho_g, V_POT, &
+         etotal, tn_velec, open_shell, nspin_den, is_hybrid_func, hfx_scale, use_ace, &
+         eke, enl, eloc, exc, estat
+    USE ions_types, ONLY: eigrxvps, l_upf, force
+    USE mympi, ONLY: MPI_RBcasts, MPI_GlobSumR2s
+    USE density, ONLY: eval_density, rhor2g, rhog2r
+    USE potential, ONLY: eval_pot
+    USE xc, ONLY: cal_vpot_ex
+    USE pseudopotential, ONLY: pp_energy
+    USE total_energy, ONLY: e_total, e_sr
+    USE nuclear_grad, ONLY: local_pp_forces, NLFOR, UPF_NLFOR
+    USE davidson_solver, ONLY: davidson_solve_gamma, dav_timer_reset, dav_timer_report
+    USE density_mix, ONLY: density_mix_reset, density_mix_step
+    USE constants, ONLY: fourpi
+    IMPLICIT NONE
+    INTEGER, INTENT(IN) :: geo_step
+
+    INTEGER :: npw, npwx, nb, nocc, scf, n_hpsi, n_notconv, n_iter
+    INTEGER :: n_hpsi_tot, n_iter_tot, nscf_done, ig0, nel
+    REAL(dp) :: ethr, ethr_min, dE_est, e_prev, vloc_avg, t0, t1, wall
+    REAL(dp), ALLOCATABLE :: kin(:), h_diag(:), eps(:)
+    COMPLEX(dp), ALLOCATABLE :: rho_in(:), rho_out_g(:), psi(:,:)
+    LOGICAL :: first_retry, redo
+    REAL(dp) :: gap
+
+    CALL cpu_time(t0)
+    CALL md_guards()
+
+    npw = ngpw_l
+    npwx = ngpw_l
+    nb = nstate
+    nocc = dav%nocc
+    IF (nocc <= 0) nocc = COUNT(occ(1:nstate) > 1.0e-8_dp)
+    dav%nocc = nocc
+
+    ALLOCATE(kin(npw), h_diag(npw), eps(nb), psi(npwx, nb))
+    ALLOCATE(rho_in(ngrho_l), rho_out_g(ngrho_l))
+
+    kin = 0.5_dp * twopibya2 * hg(1:npw)
+    psi = orb(1:npwx, 1:nb)
+    CALL fill_empty_bands(npw, kin, nocc, nb, psi)
+
+    IF (read_restart .AND. geo_step == 0) THEN
+      orb(1:npwx, 1:nb) = psi
+      CALL eval_density
+      CALL rhor2g
+      ethr = 1.0e-6_dp
+    ELSE
+      ethr = dav%diago_thr_init
+    END IF
+    rho_in = rho_g(1:ngrho_l, 1)
+    nel = MAX(1, tn_velec)
+
+    CALL density_mix_reset(ngrho_l, dav%mix_nhist, dav%mix_alpha, &
+         dav%mix_kerker_q0, dav%mix_type)
+    CALL dav_timer_reset()
+    n_hpsi_tot = 0
+    n_iter_tot = 0
+    e_prev = 0.0_dp
+    ethr_min = 1.0e-13_dp
+    first_retry = .TRUE.
+
+    IF (ionode) THEN
+      WRITE(6,'(A,I0)') '==== Davidson MD SCF geo_step=', geo_step
+      WRITE(6,'(A,A)') '  ELECTRONIC_SOLVER = ', TRIM(dav%solver)
+      WRITE(6,'(A,I0,A,I0,A,I0)') '  nocc=', nocc, '  nbnd_extra=', nb - nocc, &
+           '  nstate=', nb
+      WRITE(6,'(A,ES10.2,A,ES10.2)') '  ethr_init=', ethr, '  scf_tol=', dav%scf_tol
+      WRITE(6,'(A5,A16,A14,A14,A12,A8,A8,A8)') &
+           'SCF', 'E_tot', 'dE', 'dE_est', 'ethr', 'it', 'H|v>', 'nc'
+    END IF
+
+    nscf_done = 0
+    DO scf = 1, dav%scf_max
+      nscf_done = scf
+      redo = .TRUE.
+      DO WHILE (redo)
+        redo = .FALSE.
+        rho_g(1:ngrho_l, 1) = rho_in
+        CALL rhog2r
+        CALL eval_pot
+        CALL cal_vpot_ex
+        CALL pp_energy
+
+        IF (g0_stat) THEN
+          vloc_avg = REAL(eigrxvps(1), dp)
+        ELSE
+          vloc_avg = 0.0_dp
+        END IF
+        CALL MPI_RBcasts(vloc_avg, g0_ip)
+        h_diag = kin + vloc_avg
+
+        orb(1:npwx, 1:nb) = psi
+        CALL davidson_solve_gamma(npw, npwx, nb, nocc, psi, eps, h_diag, kin, &
+             ethr, dav%ndim, dav%it_max, TRIM(dav%precond), apply_h_scf, &
+             n_hpsi, n_notconv, n_iter)
+        orb(1:npwx, 1:nb) = psi
+        n_hpsi_tot = n_hpsi_tot + n_hpsi
+        n_iter_tot = n_iter_tot + n_iter
+
+        CALL eval_density
+        CALL rhor2g
+        rho_out_g = rho_g(1:ngrho_l, 1)
+        CALL pp_energy
+        CALL e_total
+
+        dE_est = density_residual_energy(rho_out_g, rho_in)
+
+        IF (ionode) THEN
+          WRITE(6,'(I5,F16.8,2ES14.4,ES12.2,I8,I8,I8)') &
+               scf, etotal, etotal - e_prev, dE_est, ethr, n_iter, n_hpsi, n_notconv
+        END IF
+
+        IF (scf == 1 .AND. first_retry .AND. dE_est < ethr * REAL(nel, dp)) THEN
+          ethr = MAX(0.1_dp * dE_est / REAL(nel, dp), ethr_min)
+          first_retry = .FALSE.
+          redo = .TRUE.
+          IF (ionode) WRITE(6,'(A,ES12.2)') &
+               '  re-diagonalize: ethr tightened to ', ethr
+        END IF
+      END DO
+
+      e_prev = etotal
+      IF (dE_est < dav%scf_tol) EXIT
+
+      ethr = MAX(MIN(ethr, 0.1_dp * dE_est / REAL(nel, dp)), ethr_min)
+      CALL density_mix_step(rho_in, rho_out_g)
+      IF (g0_stat) THEN
+        rho_in(1) = CMPLX(REAL(rho_out_g(1), dp), 0.0_dp, KIND=dp)
+      END IF
+    END DO
+
+    rho_g(1:ngrho_l, 1) = rho_out_g
+    CALL rhog2r
+    CALL eval_pot
+    CALL cal_vpot_ex
+    CALL pp_energy
+    CALL e_total
+
+    tfor = .TRUE.
+    CALL e_sr
+    CALL local_pp_forces
+    IF (l_upf) THEN
+      CALL upf_NLFOR
+    ELSE
+      CALL NLFOR
+    END IF
+
+    CALL cpu_time(t1)
+    wall = t1 - t0
+    IF (ionode) THEN
+      WRITE(6,'(A)') '---- Davidson SCF summary ----'
+      WRITE(6,'(A,I0)') '  SCF iterations = ', nscf_done
+      WRITE(6,'(A,I0)') '  Total H|v>     = ', n_hpsi_tot
+      WRITE(6,'(A,I0)') '  Total Dav its  = ', n_iter_tot
+      WRITE(6,'(A,F12.3,A)') '  Wall time      = ', wall, ' s'
+      WRITE(6,'(A)') '  Eigenvalues (Ha):'
+      WRITE(6,'(4X,8F12.6)') eps(1:nb)
+      IF (nb > nocc) THEN
+        gap = eps(nocc + 1) - eps(nocc)
+        WRITE(6,'(A,F12.6,A)') '  HOMO-LUMO gap  = ', gap, ' Ha'
+      END IF
+      IF (n_notconv > 0) WRITE(6,'(A,I0)') &
+           '  WARNING: unconverged bands at last step = ', n_notconv
+      CALL dav_timer_report()
+      WRITE(6,'(A)') '==== End Davidson SCF ===='
+    END IF
+
+    DEALLOCATE(kin, h_diag, eps, psi, rho_in, rho_out_g)
+
+  CONTAINS
+
+    SUBROUTINE md_guards()
+      IF (TASK_OPTION /= 'MOLECULAR_DYNAMICS') THEN
+        IF (ionode) WRITE(6,'(A)') 'scf_davidson_md: molecular dynamics only'
+        STOP
+      END IF
+      IF (use_mts) THEN
+        IF (ionode) WRITE(6,'(A)') 'scf_davidson_md: MTS is not available'
+        STOP
+      END IF
+      IF (is_hybrid_func .OR. hfx_scale > 0.0_dp .OR. use_ace) THEN
+        IF (ionode) WRITE(6,'(A)') 'scf_davidson_md: hybrids not available'
+        STOP
+      END IF
+      IF (n_cp_grps /= 1) THEN
+        IF (ionode) WRITE(6,'(A)') 'scf_davidson_md: requires n_cp_grps = 1'
+        STOP
+      END IF
+      IF (open_shell .OR. nspin_den /= 1) THEN
+        IF (ionode) WRITE(6,'(A)') 'scf_davidson_md: closed-shell only'
+        STOP
+      END IF
+      IF (.NOT. gamma_point) THEN
+        IF (ionode) WRITE(6,'(A)') 'scf_davidson_md: Gamma only'
+        STOP
+      END IF
+    END SUBROUTINE md_guards
+
+    SUBROUTINE fill_empty_bands(npw_l, kin_l, nocc_l, nb_l, C)
+      INTEGER, INTENT(IN) :: npw_l, nocc_l, nb_l
+      REAL(dp), INTENT(IN) :: kin_l(npw_l)
+      COMPLEX(dp), INTENT(INOUT) :: C(npw_l, nb_l)
+      INTEGER :: j, ig, s
+      REAL(dp) :: nrm, r1, r2
+      DO j = nocc_l + 1, nb_l
+        nrm = 0.0_dp
+        DO ig = 1, npw_l
+          nrm = nrm + REAL(CONJG(C(ig, j)) * C(ig, j), dp)
+        END DO
+        CALL MPI_GlobSumR2s(nrm)
+        IF (nrm > 1.0e-12_dp) CYCLE
+        s = 1000 + j
+        DO ig = 1, npw_l
+          s = MOD(1103515245 * s + 12345, 2147483647)
+          r1 = REAL(s, dp) / 2147483647.0_dp - 0.5_dp
+          s = MOD(1103515245 * s + 12345, 2147483647)
+          r2 = REAL(s, dp) / 2147483647.0_dp - 0.5_dp
+          C(ig, j) = CMPLX(r1, r2, KIND=dp) / (1.0_dp + kin_l(ig))
+        END DO
+        IF (g0_stat) C(1, j) = CMPLX(REAL(C(1, j), dp), 0.0_dp, KIND=dp)
+      END DO
+    END SUBROUTINE fill_empty_bands
+
+    REAL(dp) FUNCTION density_residual_energy(rout, rin)
+      COMPLEX(dp), INTENT(IN) :: rout(:), rin(:)
+      INTEGER :: ig
+      REAL(dp) :: s, g2
+      COMPLEX(dp) :: dr
+      s = 0.0_dp
+      ig0 = 1
+      IF (g0_stat) ig0 = 2
+      DO ig = ig0, ngrho_l
+        g2 = twopibya2 * hg(ig)
+        IF (g2 < 1.0e-12_dp) CYCLE
+        dr = rout(ig) - rin(ig)
+        s = s + fourpi * REAL(CONJG(dr) * dr, dp) / g2
+      END DO
+      CALL MPI_GlobSumR2s(s)
+      density_residual_energy = cell_volume * s
+    END FUNCTION density_residual_energy
+
+  END SUBROUTINE scf_davidson_md
+
+END MODULE scf_davidson_md_mod

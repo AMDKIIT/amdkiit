@@ -1,0 +1,46 @@
+# K8-md: water PBE, closed shell, one Gamma k versus the Gamma path.
+# H2 cannot take an MD step: init_vel draws one random vector for every
+# atom, so removing the center of mass leaves zero velocities and the
+# Gamma rescaling is NaN. Water has two masses.
+TASK: MOLECULAR_DYNAMICS
+RANDOM_SEED: 1
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MINIMIZER: CONJUGATE_GRADIENT
+    MAX_STEPS: 2
+    GRAD_CUTOFF: 1.0e-7
+    NBND_EXTRA: 0
+DYNAMICS:
+  TEMPERATURE: 300.0
+  MAX_STEPS: 2
+  TIMESTEP: 0.5
+SYMMETRY: CUBIC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION:
+    - 8.0
+    - 8.0
+    - 8.0
+  ANGLE:
+    - 90
+    - 90
+    - 90
+INPUT:
+  COORDINATES_FILE: input_coordinate.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 20.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: O
+    PP_FILE: O_MT_LDA.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+  LABEL2:
+    ATOM: H
+    PP_FILE: H_MT_PBE.psp
+    LMAX: S
+DFT:
+  EXCHANGE: GGA_X_PBE
+  CORRELATION: GGA_C_PBE

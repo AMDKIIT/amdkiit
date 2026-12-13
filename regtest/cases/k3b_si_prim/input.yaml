@@ -1,0 +1,36 @@
+# K3-b: bulk Si, 2-atom FCC primitive cell, 2x2x2 Gamma-centred k grid.
+# Compared by k3b_check.py with k3b_si_super (16 atoms, k = 0).
+TASK: WAVEFUNCTION_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MINIMIZER: CONJUGATE_GRADIENT
+    MAX_STEPS: 2
+    GRAD_CUTOFF: 1.0e-7
+SYMMETRY: FCC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION:
+    - 5.43103
+    - 5.43103
+    - 5.43103
+  ANGLE:
+    - 90
+    - 90
+    - 90
+INPUT:
+  COORDINATES_FILE: input_coordinate.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 30.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: Si
+    PP_FILE: Si_MT_LDA.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+DFT:
+  XC: XC_LDA_XC_TETER93
+KPOINTS:
+  MESH: [2, 2, 2]
+  SHIFT: [0, 0, 0]

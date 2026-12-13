@@ -1,0 +1,81 @@
+# AMDKIIT quick regression suite
+
+A fast check that a build of AMDKIIT runs correctly across most of its features.
+Every case runs for a few steps only:
+
+| Task | Limit |
+|---|---|
+| Wavefunction optimization (CG) | 2 steps (`OPTIMIZATION.WAVEFUNCTION.MAX_STEPS: 2`) |
+| Davidson SCF | 2 SCF iterations (`SCF_MAX: 2`) |
+| Geometry optimization | 1 geometry step |
+| Molecular dynamics (BOMD, MTS) | 2 MD steps |
+
+The results are therefore **not converged and not physically meaningful**.
+The suite checks that each run finishes, prints finite energies, and, with
+`--compare`, reproduces the total energy, forces and MD energies stored in
+`reference.json`.
+
+## Running
+
+Build `amdkiit2.x` first (see [INSTALL.md](../INSTALL.md)). From the top-level
+directory:
+
+```bash
+# Full suite, compared against the reference (4 runs at a time)
+python3 regtest/run_regtest.py --exe build/src/amdkiit2.x \
+    --compare regtest/reference.json -j 4
+
+# A few cases only, single rank
+python3 regtest/run_regtest.py --exe build/src/amdkiit2.x \
+    --compare regtest/reference.json --only h2o_lda_sp si_lda_sp --max-np 1
+```
+
+Useful options:
+
+| Option | Meaning |
+|---|---|
+| `--only CASE ...` | Run only these cases |
+| `--max-np N` | Skip runs with more than N MPI ranks |
+| `-j N` | Start N runs at the same time |
+| `--mpirun "..."` | MPI launcher, e.g. `"mpirun --oversubscribe"` or `"srun"` |
+| `--etol`, `--ftol` | Energy (Ha, default 1e-6) and force (Ha/bohr, default 1e-5) tolerances |
+| `--record FILE` | Write the results as a new reference |
+
+Each run executes in `regtest/_runs/<case>_np<N>_g<G>/` (ignored by git), so
+the full input and output of a failing run can be inspected there. The
+driver exits with status 1 if any run fails. It needs Python 3 only.
+
+## Contents
+
+| Path | Contents |
+|---|---|
+| `cases/<name>/` | `input.yaml` and the coordinate file of each case |
+| `pp/` | Pseudopotentials, copied into every run directory |
+| `matrix.json` | The runs: case, number of MPI ranks, `MPI_GROUPS` |
+| `reference.json` | Recorded results for every run |
+
+Every case runs on 1 MPI rank. A selection also runs on 2 ranks, and with
+`MPI_GROUPS: 2`, to exercise the parallel code paths.
+
+## Case groups
+
+| Prefix | What it exercises |
+|---|---|
+| `h2o_*`, `si_*`, `ch4_*`, `tih4_*` | Γ point: LDA/GGA, Davidson and CG, geometry optimization, CPMD and UPF pseudopotentials |
+| `h_*`, `h2_*`, `h2o_pbe0_*` | Closed- and open-shell PBE0, with and without ACE |
+| `ch_pbe_*` | Born–Oppenheimer and multiple-time-step MD |
+| `k1_*`, `k2_*` | k-point meshes and lists, folding, KB and UPF projectors |
+| `k3*_*`, `k4g_*` | The k-point path at Γ, folded cells (Si, hexagonal, BCC), Davidson at k |
+| `k5*_*` | Open-shell O₂ with k points |
+| `k6*_*` | PBE0 with k points, MPI groups |
+| `k8_*` | MD, time reversal, k pools and PBE0 with k meshes |
+| `n1_*` | Nonlinear core correction (UPF) |
+
+## Adding a case
+
+1. Create `cases/<name>/` with `input.yaml` and the coordinate file. Put new
+   pseudopotentials in `pp/`.
+2. Keep it short: use the step limits above.
+3. Add the run(s) to `matrix.json`.
+4. Record its reference with a build you trust:
+   `--only <name> --record new.json`, then copy the entries into `reference.json`.

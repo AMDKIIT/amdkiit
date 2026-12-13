@@ -1,0 +1,40 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gnu-openmpi:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake gfortran g++ openmpi-bin libopenmpi-dev \
+            libopenblas-dev liblapack-dev libfftw3-dev \
+            libxc-dev libyaml-cpp-dev pkg-config
+
+      - name: Configure
+        # FETCH_DEPS builds any dependency CMake cannot find (e.g. LibXC Fortran bindings).
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAMDKIIT_FETCH_DEPS=ON
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Quick regression suite
+        run: |
+          python3 regtest/run_regtest.py --exe build/src/amdkiit2.x \
+            --compare regtest/reference.json -j 2 --mpirun "mpirun --oversubscribe"
+
+      - name: Keep outputs of failed runs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regtest-runs
+          path: regtest/_runs

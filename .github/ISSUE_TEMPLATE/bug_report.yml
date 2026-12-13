@@ -1,0 +1,61 @@
+name: Bug report
+description: AMDKIIT crashes, gives wrong results, or fails to build
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. For questions about how to use AMDKIIT,
+        please use Discussions instead.
+  - type: input
+    id: version
+    attributes:
+      label: AMDKIIT version
+      description: Printed at the top of the output, or the git commit hash.
+      placeholder: "2.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type of problem
+      options:
+        - Build / compilation
+        - Crash or error stop
+        - Wrong or suspicious results
+        - Performance
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Build environment
+      description: Operating system, compiler and version, MPI library, BLAS/LAPACK, FFTW, LibXC, yaml-cpp, CMake command used.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: run
+    attributes:
+      label: How the run was started
+      description: Number of MPI ranks, MPI_GROUPS, the mpirun command.
+      render: text
+  - type: textarea
+    id: input
+    attributes:
+      label: Input
+      description: A minimal input.yaml and coordinate file that reproduce the problem. Name the pseudopotentials used, or attach them.
+      render: yaml
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output
+      description: The end of amdkiit.out and any error messages. Attach the full file if it is long.
+      render: text

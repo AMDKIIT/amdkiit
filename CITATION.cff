@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use AMDKIIT in your work, please cite it as below."
+title: "AMDKIIT: plane-wave density functional theory for ab initio molecular dynamics with hybrid functionals"
+type: software
+version: 2.0.0
+date-released: 2026-12-13
+license: MIT
+repository-code: "https://github.com/AMDKIIT/amdkiit"
+authors:
+  - family-names: Nair
+    given-names: Nisanth N.
+    affiliation: Indian Institute of Technology Kanpur
+  - family-names: Ghosh
+    given-names: Paramita
+    affiliation: Indian Institute of Technology Kanpur
+  - family-names: Sahoo
+    given-names: Sudhir K.
+    affiliation: Indian Institute of Technology Dharwad
+  - family-names: Kar
+    given-names: Ritama
+keywords:
+  - density functional theory
+  - ab initio molecular dynamics
+  - plane waves
+  - hybrid functionals
+  - k-points

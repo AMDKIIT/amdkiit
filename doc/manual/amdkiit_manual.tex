@@ -1,0 +1,1474 @@
+%% =====================================================================
+%%  AMDKIIT User Manual  (version 2.0.0)
+%%  Compile:  pdflatex amdkiit_manual.tex   (run twice for links / TOC)
+%%  Needs amdkiit_logo.png in the same folder.
+%% =====================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage[dvipsnames,table]{xcolor}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,array,tabularx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,urlcolor=BrickRed,
+            citecolor=NavyBlue,bookmarksnumbered=true,
+            pdftitle={AMDKIIT User Manual},
+            pdfauthor={N. N. Nair, P. Ghosh, N. Agrawal, R. Kar, S. K. Sahoo}]{hyperref}
+
+%% ---------------------------------------------------------------------
+%%  Version
+%% ---------------------------------------------------------------------
+\newcommand{\amdversion}{2.0.0}
+\newcommand{\amd}{AMDKIIT}
+\newcommand{\exe}{\texttt{amdkiit2.x}}
+\newcommand{\weblink}{\url{https://github.com/AMDKIIT/amdkiit}}
+
+%% ---------------------------------------------------------------------
+%%  Colours and status badges
+%% ---------------------------------------------------------------------
+\definecolor{availc}{RGB}{0,128,60}
+\definecolor{partc}{RGB}{200,120,0}
+\definecolor{nac}{RGB}{190,20,30}
+\definecolor{kwbg}{RGB}{244,247,252}
+\definecolor{kwframe}{RGB}{60,90,150}
+\definecolor{codebg}{RGB}{247,247,247}
+
+\newcommand{\badge}[2]{\tikz[baseline=(b.base)]\node[fill=#1,text=white,
+  rounded corners=2pt,inner sep=2pt,font=\scriptsize\sffamily\bfseries](b){#2};}
+\newcommand{\Avail}{\badge{availc}{AVAILABLE}}
+\newcommand{\Partial}{\badge{partc}{RESTRICTED}}
+\newcommand{\NotAvail}{\badge{nac}{NOT AVAILABLE}}
+%% short symbols for matrices
+\newcommand{\yes}{\textcolor{availc}{\ding{51}}}
+\newcommand{\no}{\textcolor{nac}{\ding{55}}}
+\newcommand{\rst}{\textcolor{partc}{\textbf{(R)}}}
+\usepackage{pifont}
+
+%% ---------------------------------------------------------------------
+%%  Clickable keywords
+%%    \kwref{id}{NAME}  : link to the keyword entry  (click -> definition)
+%%    keyword environment: the definition itself, with a "back" link
+%% ---------------------------------------------------------------------
+\newcommand{\kwref}[2]{\hyperlink{kw:#1}{\texttt{#2}}}
+\newcommand{\blockref}[2]{\hyperlink{blk:#1}{\texttt{#2}}}
+
+\newtcolorbox{kwbox}[1]{enhanced,breakable,colback=kwbg,colframe=kwframe,
+  boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt,
+  fonttitle=\bfseries\ttfamily,title={#1},
+  attach boxed title to top left={xshift=6pt,yshift=-2mm},
+  boxed title style={colback=kwframe,arc=1pt}}
+
+%% \begin{keyword}{id}{NAME}{type}{default}{status}
+\newenvironment{keyword}[5]{%
+  \begin{kwbox}{\raisebox{0pt}[0pt][0pt]{\hypertarget{kw:#1}{}}#2}%
+  \small
+  \begin{tabular}{@{}ll@{}}
+  \textbf{Type:} & #3 \\
+  \textbf{Default:} & #4 \\
+  \textbf{Status:} & #5
+  \end{tabular}\par\smallskip\normalsize
+}{%
+  \par\hfill{\scriptsize\hyperlink{sec:quickref}{$\uparrow$ keyword index}}%
+  \end{kwbox}}
+
+%% option lists inside a keyword
+\newenvironment{options}{\begin{description}[style=nextline,leftmargin=1.2em,
+  font=\ttfamily\bfseries,itemsep=2pt,topsep=2pt]}{\end{description}}
+
+%% warning box
+\newtcolorbox{warnbox}[1][Important]{enhanced,breakable,colback=nac!6,
+  colframe=nac!80!black,boxrule=0.6pt,arc=2pt,fonttitle=\bfseries,title={#1}}
+\newtcolorbox{notebox}[1][Note]{enhanced,breakable,colback=availc!5,
+  colframe=availc!70!black,boxrule=0.6pt,arc=2pt,fonttitle=\bfseries,title={#1}}
+
+%% ---------------------------------------------------------------------
+%%  Code listings
+%% ---------------------------------------------------------------------
+\lstdefinelanguage{yaml}{keywords={true,false},
+  sensitive=false,comment=[l]{\#},morestring=[b]',morestring=[b]"}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},
+  frame=single,rulecolor=\color{black!25},columns=fullflexible,
+  keepspaces=true,showstringspaces=false,breaklines=true,
+  commentstyle=\color{black!55}\itshape,keywordstyle=\color{NavyBlue},
+  xleftmargin=4pt,xrightmargin=4pt,aboveskip=6pt,belowskip=6pt}
+
+%% ---------------------------------------------------------------------
+%%  Page style
+%% ---------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\amd{} User Manual}
+\fancyhead[R]{\small Version \amdversion}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+\titleformat{\chapter}[hang]{\Huge\bfseries\color{kwframe}}{\thechapter}{0.6em}{}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\usepackage{tikz}
+
+%% =====================================================================
+\begin{document}
+%% =====================================================================
+
+%% ---------------------------- Title page -----------------------------
+\pagenumbering{alph}
+\begin{titlepage}
+\centering
+\vspace*{-1.0cm}
+\includegraphics[width=0.78\textwidth]{amdkiit_logo.png}\par
+\vspace{0.8cm}
+{\fontsize{40}{46}\selectfont\bfseries\color{kwframe} AMDKIIT\par}
+\vspace{0.3cm}
+{\Large A Plane Wave DFT Program for Ab Initio Dynamics\\[2pt] at Higher Rungs of DFT Functionals\par}
+\vspace{0.8cm}
+{\huge\bfseries User Manual\par}
+\vspace{0.2cm}
+{\Large Version \amdversion\par}
+\vspace{1.0cm}
+\begin{tabular}{rl}
+Prof.\ Nisanth N.\ Nair & IIT Kanpur \\
+Dr.\ Paramita Ghosh     & CDAC, Pune \\
+Ms.\ Nisha Agrawal      & CDAC, Pune \\
+Dr.\ Ritama Kar         & IIT Kanpur \\
+Dr.\ Sudhir K.\ Sahoo   & IIT Dharwad \\
+\end{tabular}
+\par\vfill
+{\large\weblink\par}
+\vspace{0.3cm}
+{\small Developed at the Indian Institute of Technology Kanpur with support from the\\
+National Supercomputing Mission and the Centre for Development of Advanced Computing (CDAC), Pune.\par}
+\vspace{0.3cm}
+{\small December 2026\par}
+\end{titlepage}
+\pagenumbering{roman}
+
+%% --------------------------- How to read -----------------------------
+\chapter*{How to use this manual}
+\addcontentsline{toc}{chapter}{How to use this manual}
+
+This PDF is meant to be used by clicking. Every blue item is a link:
+\begin{itemize}[itemsep=1pt]
+  \item entries in the \hyperlink{toc}{table of contents} jump to their section;
+  \item every keyword name printed in \texttt{typewriter} blue (for example
+        \kwref{TASK}{TASK} or \kwref{KP-MESH}{MESH}) jumps to the
+        full description of that keyword;
+  \item each keyword description ends with a link
+        ``$\uparrow$ keyword index'' that returns you to the
+        \hyperlink{sec:quickref}{keyword index};
+  \item the \hyperlink{sec:notavail}{list of options that are not available}
+        links back to the affected keywords.
+\end{itemize}
+
+Each keyword and each option carries a status badge:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\Avail      & implemented and tested in version \amdversion. \\[2pt]
+\Partial    & implemented, but only for some combinations; the restriction is stated. \\[2pt]
+\NotAvail   & accepted by the parser or planned, but not usable in this version. \\
+\end{tabular}
+\end{center}
+
+In the feature tables, \yes{} means available, \rst{} available with
+restrictions, and \no{} not available.
+
+Chapter~\ref{ch:compile} is the compilation help page. If you only want to
+build the code, go there directly.
+
+\clearpage
+\hypertarget{toc}{}
+\tableofcontents
+
+%% =====================================================================
+\chapter{Introduction}
+\pagenumbering{arabic}
+%% =====================================================================
+
+\amd{} is a density functional theory (DFT) program based on plane-wave basis
+sets and pseudopotentials. It is written for ab initio molecular dynamics at
+the higher rungs of density functionals, in particular hybrid functionals,
+where the exact (Hartree--Fock) exchange dominates the cost. The code is
+developed at the Indian Institute of Technology Kanpur with funding from the
+National Supercomputing Mission and CDAC, Pune. It is open source under the
+MIT licence.
+
+\textbf{Web page:} \weblink\qquad \textbf{Contact:} \href{mailto:amdkiit@gmail.com}{\texttt{amdkiit@gmail.com}}
+
+\section{What \amd{} can do}
+
+\begin{itemize}[itemsep=1pt]
+  \item Wavefunction (single-point) optimization, geometry optimization, and
+        Born--Oppenheimer molecular dynamics (BOMD).
+  \item Closed-shell and open-shell (spin-polarized) calculations.
+  \item LDA and GGA functionals, and hybrid GGA functionals (e.g.\ PBE0),
+        from the LibXC library.
+  \item Exact exchange with the adaptively compressed exchange (ACE) operator.
+  \item Multiple time step (MTS) molecular dynamics: an expensive functional
+        (e.g.\ a hybrid) on the outer step, a cheap one on the inner step.
+  \item $\Gamma$-point and $k$-point calculations ($k$-point mesh or explicit
+        list, time reversal, separate $q$ mesh for exact exchange).
+  \item Two electronic solvers: direct minimization (preconditioned conjugate
+        gradient) and self-consistent Davidson diagonalization with density
+        mixing.
+  \item Norm-conserving pseudopotentials in CPMD (\texttt{.psp}) and UPF
+        formats, including nonlinear core correction (NLCC) for UPF.
+  \item SINR thermostat for canonical molecular dynamics.
+  \item Kolafa wavefunction extrapolation in BOMD.
+  \item MPI parallelization over plane waves, plus MPI groups (task groups
+        for exact exchange and $k$-point pools).
+  \item Restart files for wavefunction and geometry optimization.
+\end{itemize}
+
+\section{Feature availability}
+\label{sec:matrix}
+
+The table lists which method can be combined with which solver.
+Restrictions marked \rst{} are explained in the footnotes and in
+Chapter~\ref{ch:notavail}.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Direct minimizer (PCG)} & \multicolumn{2}{c}{Davidson SCF} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Feature & $\Gamma$ & $k$ points & $\Gamma$ & $k$ points \\
+\midrule
+Wavefunction optimization        & \yes & \yes & \yes & \yes \\
+Geometry optimization (L-BFGS)   & \yes & \yes & \yes & \yes \\
+Born--Oppenheimer MD             & \yes & \yes & \yes & \no \\
+MTS molecular dynamics           & \yes & \yes & \no  & \no \\
+LDA / GGA                        & \yes & \yes & \yes & \yes \\
+Hybrid GGA (exact exchange)      & \yes & \yes & \no  & \rst$^{a}$ \\
+ACE operator                     & \yes & \yes & \no  & \yes$^{b}$ \\
+Hybrid forces                    & \yes & \rst$^{c}$ & \no & \rst$^{c}$ \\
+Open shell (spin polarized)      & \yes & \yes & \no  & \no \\
+\texttt{MPI\_GROUPS} $>1$        & \yes & \yes & \no  & \no \\
+Meta-GGA / hybrid meta-GGA       & \no  & \no  & \no  & \no \\
+Restart (write/read)             & \yes & \yes & \yes & \yes \\
+Kolafa extrapolation (MD)        & \rst$^{d}$ & \rst$^{d}$ & \rst$^{d}$ & \no \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\footnotesize
+$^{a}$ Closed shell, a $k$ mesh or a single $k$ point; a \texttt{LIST} with more
+than one $k$ point stops.
+$^{b}$ ACE is built internally by the hybrid Davidson $k$ SCF.
+$^{c}$ A $k$-point \texttt{LIST} with more than one point stops.
+$^{d}$ Works and is tested for closed-shell direct minimization; two
+validation checks (open-shell CH and water Davidson) do not yet meet their
+tolerance. Treat as experimental for those cases.\par}
+
+%% =====================================================================
+\chapter{Compilation help}
+\label{ch:compile}
+%% =====================================================================
+
+The source tree is the top-level directory of the repository.
+Builds are out of source: CMake writes all objects, modules and the
+executable into a separate build directory, and the source tree stays clean.
+
+\section{Requirements}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Dependency & Notes \\
+\midrule
+CMake $\geq$ 3.22 & \\
+Fortran, C, C++ compilers & GNU, Intel oneAPI, or NVHPC. \\
+MPI & With Fortran, C and C++ bindings (\texttt{find\_package(MPI REQUIRED)}). \\
+BLAS / LAPACK & OpenBLAS, netlib, or Intel oneMKL (\texttt{-DUSE\_MKL=ON}). \\
+FFTW3 & Double precision (\texttt{libfftw3}). MKL DFTI is \emph{not} used yet. \\
+LibXC & With the Fortran 2003 bindings (\texttt{libxcf03} / \texttt{Libxc::xcf03}). \\
+yaml-cpp & Used to parse the YAML input file. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Set \texttt{FC}, \texttt{CC} and \texttt{CXX} yourself (or pass
+\texttt{-DCMAKE\_Fortran\_COMPILER=...} etc.). The options
+\texttt{-DUSE\_GNU=ON} and \texttt{-DUSE\_INTEL=ON} are only hints.
+
+\section{Configure and build (generic)}
+
+From the top-level directory of the repository:
+\begin{lstlisting}[language=bash]
+cmake -S . -B build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="<MPI;FFTW;LibXC;yaml-cpp;BLAS roots>"
+
+cmake --build build -j
+\end{lstlisting}
+The executable is \texttt{build/src/\exe} (the exact location is printed
+at the end of the build). \texttt{Release} is the optimized build and the
+default; use \texttt{Debug} for bounds and floating-point checks.
+
+If some dependencies are missing and you have internet access, CMake can
+download and build them:
+\begin{lstlisting}[language=bash]
+cmake -S . -B build -DAMDKIIT_FETCH_DEPS=ON
+\end{lstlisting}
+
+\section{macOS with Homebrew}
+
+\begin{lstlisting}[language=bash]
+brew install cmake gcc open-mpi fftw libxc yaml-cpp openblas
+cmake -S . -B build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="/opt/homebrew;/opt/homebrew/opt/openblas" \
+  -DUSE_MKL=OFF
+cmake --build build -j
+\end{lstlisting}
+OpenBLAS is keg-only in Homebrew, so its prefix must be given explicitly.
+
+\section{HPC cluster with environment modules}
+
+\begin{lstlisting}[language=bash]
+module load cmake gcc openmpi fftw libxc yaml-cpp openblas   # names vary by site
+export FC=mpif90 CC=mpicc CXX=mpicxx
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+\end{lstlisting}
+
+Intel oneAPI with MKL:
+\begin{lstlisting}[language=bash]
+source /opt/intel/oneapi/setvars.sh      # or the site equivalent
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUSE_INTEL=ON -DUSE_MKL=ON
+cmake --build build -j
+\end{lstlisting}
+
+\section{CMake presets}
+
+\begin{lstlisting}[language=bash]
+cmake --preset gnu-release
+cmake --build --preset gnu-release
+\end{lstlisting}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Preset & Meaning \\
+\midrule
+\texttt{gnu-release}          & GNU compilers, Release, system packages \\
+\texttt{gnu-release-homebrew} & as above, with the Homebrew prefix (macOS) \\
+\texttt{intel-mkl-release}    & Intel MPI compilers and oneMKL \\
+\texttt{debug-checks}         & GNU, Debug (bounds and FP traps) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each preset builds into \texttt{build-<preset>}.
+
+\section{CMake options}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Option & Default & Meaning \\
+\midrule
+\texttt{CMAKE\_BUILD\_TYPE} & \texttt{Release} & \texttt{Release} or \texttt{Debug}. \\
+\texttt{CMAKE\_PREFIX\_PATH} & --- & Semicolon-separated install roots of the dependencies. \\
+\texttt{USE\_MKL} & \texttt{OFF} & Use Intel oneMKL for BLAS/LAPACK. \\
+\texttt{USE\_INTEL} & \texttt{OFF} & Hint: prefer the Intel MPI compiler wrappers. \\
+\texttt{USE\_GNU} & \texttt{OFF} & Hint: prefer the GNU MPI compiler wrappers. \\
+\texttt{USE\_OPENACC} & \texttt{OFF} & OpenACC flags for NVHPC. \NotAvail{} GPU offload is not implemented in \amdversion. \\
+\texttt{AMDKIIT\_FETCH\_DEPS} & \texttt{OFF} & Download and build missing dependencies. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Running the program}
+
+\amd{} takes the YAML input file as its only command-line argument:
+\begin{lstlisting}[language=bash]
+mpirun -np 8 /path/to/amdkiit2.x input.yaml > amdkiit.out
+\end{lstlisting}
+All other files (coordinates, pseudopotentials) are read from the current
+working directory. When \kwref{MPI-GROUPS}{MPI\_GROUPS} is larger than one, the
+number of MPI ranks must be a multiple of it.
+
+\section{Troubleshooting}
+{\sloppy
+
+\begin{description}[style=nextline,font=\normalfont\bfseries]
+\item[CMake cannot find LibXC, FFTW or yaml-cpp]
+  Add the install prefix of the package to \texttt{CMAKE\_PREFIX\_PATH},
+  or configure with \texttt{-DAMDKIIT\_FETCH\_DEPS=ON}.
+\item[LibXC is found but linking fails with \texttt{xc\_f03\_*} symbols]
+  LibXC was built without the Fortran 2003 interface. Rebuild it with
+  Fortran enabled (CMake: \texttt{-DENABLE\_FORTRAN=ON}).
+\item[\texttt{.mod} files compiled by a different compiler]
+  All Fortran dependencies (LibXC Fortran bindings, MPI \texttt{mpi\_f08}/\texttt{mpi}
+  modules) must be built with the same Fortran compiler as \amd.
+\item[OpenBLAS not found on macOS]
+  Add \texttt{/opt/homebrew/opt/openblas} to \texttt{CMAKE\_PREFIX\_PATH}.
+\item[Run stops with \texttt{MPI\_GROUPS must evenly divide the number of MPI ranks}]
+  Choose a rank count that is a multiple of \kwref{MPI-GROUPS}{MPI\_GROUPS}.
+\item[OpenMPI under a batch script reads the job list from stdin]
+  Launch \texttt{mpirun ... < /dev/null} inside loops that read files.
+\end{description}
+}
+
+%% =====================================================================
+\chapter{Input and output files}
+%% =====================================================================
+
+\section{Files needed for a run}
+
+\begin{enumerate}[itemsep=1pt]
+  \item The main input file in YAML format (any name; passed on the command line).
+  \item A coordinate file in XYZ format, named by
+        \kwref{IN-COORD}{COORDINATES\_FILE}.
+  \item One pseudopotential file per species, named by
+        \kwref{SP-PP}{PP\_FILE}.
+  \item Optionally, restart files from an earlier run
+        (directory \texttt{RESTART\_WF} or \texttt{RESTART\_GEO}).
+\end{enumerate}
+
+\section{The YAML input file}
+
+The input is a YAML dictionary. Keywords are case sensitive and are written
+in capitals. Values such as \texttt{GEOMETRY\_OPTIMIZATION} or
+\texttt{ANGSTROM} are also case sensitive (except the Davidson and Kolafa
+options, which are converted internally). Indentation defines the blocks;
+use spaces, not tabs. A list is written either in block form
+\begin{lstlisting}[language=yaml]
+DIMENSION:
+  - 8.0
+  - 8.0
+  - 8.0
+\end{lstlisting}
+or in flow form \texttt{DIMENSION: [8.0, 8.0, 8.0]}.
+
+The order of the blocks does not matter. The whole input is echoed at the
+top of the output file.
+
+\section{The coordinate file}
+\label{sec:xyz}
+
+The coordinate file is a standard XYZ file:
+\begin{lstlisting}
+3
+water molecule
+O   0.000000   0.000000   0.117300
+H   0.000000   0.757200  -0.469200
+H   0.000000  -0.757200  -0.469200
+\end{lstlisting}
+The first two lines (atom count and comment) are skipped. Each further line
+holds an element symbol and $x$, $y$, $z$ in the unit given by
+\kwref{IN-UNIT}{UNIT} of the \blockref{INPUT}{INPUT} block.
+
+\begin{warnbox}[Rules for the coordinate file]
+\begin{itemize}[itemsep=1pt,leftmargin=1.2em]
+  \item All atoms of one species must be listed \emph{together}, one block per
+        species. Each change of symbol starts a new species.
+  \item The species blocks define the order \texttt{LABEL1}, \texttt{LABEL2},
+        \dots{} in the \blockref{SPECIES}{SPECIES} block, and the symbol
+        must match \kwref{SP-ATOM}{ATOM} there.
+  \item At most 10 species are supported.
+\end{itemize}
+\end{warnbox}
+
+\section{Pseudopotentials}
+
+\begin{itemize}[itemsep=1pt]
+  \item \textbf{UPF} (file name contains \texttt{upf}): norm-conserving UPF
+        (e.g.\ SG15 ONCV). Nonlinear core correction is read and used. \Avail
+  \item \textbf{CPMD format} (any other name, e.g.\ \texttt{.psp}):
+        norm-conserving, Kleinman--Bylander form. \Avail{}
+        NLCC in CPMD files is \NotAvail.
+  \item Ultrasoft and PAW pseudopotentials: \NotAvail.
+  \item Mixing UPF and CPMD files in one run: \NotAvail{} (the run stops).
+\end{itemize}
+
+\section{Output files}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+File & Content \\
+\midrule
+standard output & Input echo, setup, iteration history, energies, forces, timings. \\
+\texttt{SP\_ENERGY.dat} & Wavefunction optimization: iteration, total energy, time per iteration (ms). \\
+\texttt{atom\_coord.xyz}, \texttt{atom\_force.dat} & Geometries and nuclear forces, appended each time forces are computed. \\
+\texttt{MD\_ENERGY.dat} & MD: step, instantaneous temperature, potential energy, total (conserved) energy, CPU time. \\
+\texttt{MD\_TRAJECTORY.xyz} & MD trajectory. \\
+\texttt{SINR\_MD} & SINR thermostat variables (when the thermostat is on). \\
+\texttt{rho\_spin.cube} & Spin density (\kwref{OUT-DENS}{PRINT\_DENSITY}; see restrictions). \\
+\texttt{RESTART\_WF/}, \texttt{RESTART\_GEO/} & Restart files (\blockref{RESTART}{RESTART} block). \\
+\texttt{energy.dat} & Energy components, when \kwref{OUT-DEBUG}{DEBUG} is true. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Energies are printed in Hartree, lengths in bohr, forces in Hartree/bohr,
+unless a different unit is stated in the line.
+
+%% =====================================================================
+\chapter{Input keyword reference}
+\label{ch:keywords}
+%% =====================================================================
+
+\section{Keyword index}
+\hypertarget{sec:quickref}{}
+\label{sec:quickref}
+
+Click any keyword to open its description. ``Req.'' marks keywords that must be
+present.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{@{}lllc@{}}
+\toprule
+Block & Keyword & Default & Status \\
+\midrule
+\endhead
+(top level) & \kwref{TASK}{TASK} & Req. & \Avail \\
+            & \kwref{SYMMETRY}{SYMMETRY} & \texttt{CUBIC} & \Avail \\
+            & \kwref{CHARGE}{CHARGE} & 0.0 & \Avail \\
+            & \kwref{SEED}{RANDOM\_SEED} & 1 & \Avail \\
+            & \kwref{FFTMESH}{FFT\_MESH} & from cutoff & \Avail \\
+\midrule
+\blockref{INIT}{INITIALIZATION} & \kwref{INIT-WFN}{WAVEFUNCTION} & \texttt{ATOMIC} & \Partial \\
+            & \kwref{INIT-HESS}{HESSIAN} & \texttt{UNIT} & \NotAvail \\
+            & \kwref{INIT-OS}{OPEN\_SHELL} & false & \Avail \\
+            & \kwref{INIT-MULT}{MULTIPLICITY} & 1 & \Avail \\
+\midrule
+\blockref{OPT}{OPTIMIZATION/WAVEFUNCTION} & \kwref{WF-MIN}{MINIMIZER} & \texttt{CONJUGATE\_GRADIENT} & \Partial \\
+            & \kwref{WF-MAX}{MAX\_STEPS} & 800 & \Avail \\
+            & \kwref{WF-GRAD}{GRAD\_CUTOFF} & $10^{-7}$ & \Avail \\
+            & \kwref{WF-SOLVER}{ELECTRONIC\_SOLVER} & \texttt{minimize} & \Avail \\
+            & \kwref{DAV-NDIM}{DAVID\_NDIM} & 4 & \Avail \\
+            & \kwref{DAV-NBND}{NBND\_EXTRA} & auto & \Avail \\
+            & \kwref{DAV-ITMAX}{DAVID\_IT\_MAX} & 40 & \Avail \\
+            & \kwref{DAV-PREC}{DAVID\_PRECOND} & \texttt{safe} & \Avail \\
+            & \kwref{DAV-THR}{DIAGO\_THR\_INIT} & $10^{-2}$ & \Avail \\
+            & \kwref{DAV-SCFMAX}{SCF\_MAX} & 100 & \Avail \\
+            & \kwref{DAV-SCFTOL}{SCF\_TOL} & $10^{-8}$ & \Avail \\
+            & \kwref{DAV-MIXA}{MIX\_ALPHA} & 0.3 & \Avail \\
+            & \kwref{DAV-MIXN}{MIX\_NHIST} & 8 & \Avail \\
+            & \kwref{DAV-KERK}{MIX\_KERKER\_Q0} & 0.0 & \Avail \\
+            & \kwref{DAV-MIXT}{MIX\_TYPE} & \texttt{pulay} & \Avail \\
+            & \kwref{DAV-FPT}{DAVIDSON\_FIXED\_POT\_TEST} & false & \Avail \\
+\midrule
+\blockref{OPT}{OPTIMIZATION/GEOMETRY} & \kwref{GEO-MIN}{MINIMIZER} & \texttt{BFGS} (!) & \Partial \\
+            & \kwref{GEO-MAX}{MAX\_STEPS} & 100 & \Avail \\
+            & \kwref{GEO-GRAD}{GRAD\_CUTOFF} & $10^{-3}$ & \Avail \\
+\midrule
+\blockref{DYN}{DYNAMICS} & \kwref{MD-TEMP}{TEMPERATURE} & Req. & \Avail \\
+            & \kwref{MD-MAX}{MAX\_STEPS} & Req. & \Avail \\
+            & \kwref{MD-DT}{TIMESTEP} & Req. & \Avail \\
+            & \kwref{MD-THERMO}{THERMOSTAT} & none (NVE) & \Partial \\
+            & \kwref{MD-EXTRA}{WFN\_EXTRAPOLATION} & \texttt{NONE} & \Avail \\
+            & \kwref{MD-KK}{KOLAFA\_K} & 2 & \Avail \\
+\midrule
+\blockref{CELL}{CELL} & \kwref{CELL-UNIT}{UNIT} & Req. & \Avail \\
+            & \kwref{CELL-DIM}{DIMENSION} & Req. & \Avail \\
+            & \kwref{CELL-ANG}{ANGLE} & Req. & \Avail \\
+\midrule
+\blockref{INPUT}{INPUT} & \kwref{IN-COORD}{COORDINATES\_FILE} & Req. & \Avail \\
+            & \kwref{IN-UNIT}{UNIT} & Req. & \Avail \\
+\midrule
+\blockref{CUT}{WAVEFUNCTION\_CUTOFF} & \kwref{CUT-VAL}{VALUE} & 80.0 & \Avail \\
+            & \kwref{CUT-UNIT}{UNIT} & \texttt{RYDBERG} & \Partial \\
+\midrule
+\blockref{SPECIES}{SPECIES/LABEL$n$} & \kwref{SP-ATOM}{ATOM} & Req. & \Avail \\
+            & \kwref{SP-PP}{PP\_FILE} & Req. & \Avail \\
+            & \kwref{SP-SCHEME}{PP\_SCHEME} & \texttt{NONE} & \Partial \\
+            & \kwref{SP-LMAX}{LMAX} & Req. & \Avail \\
+\midrule
+\blockref{DFT}{DFT} & \kwref{DFT-X}{EXCHANGE} & \texttt{NONE} & \Avail \\
+            & \kwref{DFT-C}{CORRELATION} & \texttt{NONE} & \Avail \\
+            & \kwref{DFT-XC}{XC} & \texttt{NONE} & \Avail \\
+            & \kwref{DFT-SCALE}{SCALE\_EXCHANGE/\dots} & 1.0 & \Avail \\
+            & \kwref{DFT-HFX}{SCALE\_HFX} & from LibXC & \Avail \\
+            & \kwref{DFT-ACE}{USE\_ACE} & false & \Avail \\
+            & \kwref{DFT-ACER}{ACE\_REFRESH} & 0 & \Avail \\
+            & \kwref{DFT-MTS}{USE\_MTS} & false & \Avail \\
+            & \kwref{DFT-MTSF}{TIMESTEP\_FACTOR} & 1 & \Avail \\
+            & \kwref{DFT-HL}{HIGH\_FUNC / LOW\_FUNC} & --- & \Avail \\
+\midrule
+\blockref{KPOINTS}{KPOINTS} & \kwref{KP-MESH}{MESH} & --- & \Avail \\
+            & \kwref{KP-SHIFT}{SHIFT} & [0,0,0] & \Avail \\
+            & \kwref{KP-LIST}{LIST} & --- & \Partial \\
+            & \kwref{KP-UNIT}{UNIT} & \texttt{CRYSTAL} & \Partial \\
+            & \kwref{KP-FOLD}{FOLD\_TO\_BZ} & \texttt{TRUE} & \Avail \\
+            & \kwref{KP-TR}{TIME\_REVERSAL} & \texttt{FALSE} & \Avail \\
+            & \kwref{KP-QMESH}{QMESH} & $k$ mesh & \Avail \\
+\midrule
+\blockref{OUTPUT}{OUTPUT} & \kwref{OUT-DEBUG}{DEBUG} & false & \Avail \\
+            & \kwref{OUT-DENS}{PRINT\_DENSITY} & false & \Partial \\
+\midrule
+\blockref{RESTART}{RESTART} & \kwref{RS-WRITE}{WRITE} & false & \Avail \\
+            & \kwref{RS-READ}{READ} & false & \Partial \\
+            & \kwref{RS-STORE}{STORE} & 0 & \Avail \\
+            & \kwref{RS-STORESC}{STORE\_SC} & 0 & \Avail \\
+            & \kwref{RS-NFILE}{RESTFILE} & 1 & \Avail \\
+            & \kwref{RS-SLOT}{READ\_SLOT} & 1 & \Avail \\
+            & \kwref{RS-MAXRT}{MAXRUNTIME} & \texttt{00:00:00} & \Avail \\
+\midrule
+\blockref{PARALLEL}{PARALLEL} & \kwref{MPI-GROUPS}{MPI\_GROUPS} & 1 & \Avail \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+%% ---------------------------------------------------------------------
+\section{Top-level keywords}
+%% ---------------------------------------------------------------------
+
+\begin{keyword}{TASK}{TASK}{string}{none (required)}{\Avail}
+Selects the type of calculation.
+\begin{options}
+\item[WAVEFUNCTION\_OPTIMIZATION] \Avail\\
+  Single-point calculation: optimize the electronic ground state at fixed nuclei.
+  Settings in \blockref{OPT}{OPTIMIZATION}\texttt{/WAVEFUNCTION}.
+\item[GEOMETRY\_OPTIMIZATION] \Avail\\
+  Relax the nuclear positions. Needs the \texttt{GEOMETRY} sub-block of
+  \blockref{OPT}{OPTIMIZATION}, with \kwref{GEO-MIN}{MINIMIZER}\texttt{: LBFGS}.
+\item[MOLECULAR\_DYNAMICS] \Avail\\
+  Born--Oppenheimer molecular dynamics. Needs the \blockref{DYN}{DYNAMICS} block.
+\item[CAR\_PARRINELLO, other tasks] \NotAvail\\
+  Car--Parrinello MD, cell optimization, vibrational analysis and
+  property calculations are not implemented. Any other value stops the run.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{SYMMETRY}{SYMMETRY}{string}{\texttt{CUBIC}}{\Avail}
+Bravais lattice used to build the cell vectors from
+\kwref{CELL-DIM}{DIMENSION} ($a,b,c$) and \kwref{CELL-ANG}{ANGLE}. The
+numbering follows the CPMD \texttt{IBRAV} convention.
+\begin{options}
+\item[CUBIC] \Avail{} Simple cubic, edge $a$.
+\item[FCC] \Avail{} Face-centred cubic, primitive cell; $a$ is the conventional cubic constant.
+\item[BCC] \Avail{} Body-centred cubic, primitive cell; $a$ is the conventional cubic constant.
+\item[HEXAGONAL] \Avail{} $a$ and $c$; $\gamma = 120^\circ$.
+\item[TRIGONAL \textnormal{or} RHOMBOHEDRAL] \Avail{} $a$ and the first entry of \kwref{CELL-ANG}{ANGLE}.
+\item[TETRAGONAL] \Avail{} $a$ and $c$.
+\item[BODY CENTERED TETRAGONAL] \Avail{} $a$ and $c$.
+\item[ORTHORHOMBIC] \Avail{} $a$, $b$, $c$.
+\item[MONOCLINIC] \Avail{} $a$, $b$, $c$; the first angle is the angle between $\mathbf a$ and $\mathbf b$.
+\item[TRICLINIC] \Avail{} $a$, $b$, $c$ and $\alpha,\beta,\gamma$.
+\item[Centred orthorhombic, centred monoclinic, ...] \NotAvail{} (IBRAV 9, 10, 11, 13). Use \texttt{TRICLINIC} with explicit angles instead.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{CHARGE}{CHARGE}{real (units of $e$)}{0.0 (neutral)}{\Avail}
+Total charge of the system. \texttt{CHARGE: -1} adds one electron. Make sure
+\kwref{INIT-MULT}{MULTIPLICITY} is consistent with the resulting electron count
+(an odd count needs an open-shell calculation). A compensating uniform
+background is implied by the periodic treatment.
+\end{keyword}
+
+\begin{keyword}{SEED}{RANDOM\_SEED}{integer}{1}{\Avail}
+Seed for the random number generator, used for initial MD velocities and random
+starting columns of the wavefunction guess. The same seed reproduces a run.
+\end{keyword}
+
+\begin{keyword}{FFTMESH}{FFT\_MESH}{list of 3 positive integers}{derived from the density cutoff}{\Avail}
+Real-space FFT mesh $[n_1,n_2,n_3]$ to use instead of the default. Useful to
+make a supercell and its primitive cell use commensurate meshes. Anything other
+than three positive integers stops the run.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{INITIALIZATION} block}
+\hypertarget{blk:INIT}{}
+%% ---------------------------------------------------------------------
+Optional. If the block is missing, the defaults below are used.
+
+\begin{keyword}{INIT-WFN}{WAVEFUNCTION}{string}{\texttt{ATOMIC}}{\Partial}
+Initial guess for the Kohn--Sham orbitals.
+\begin{options}
+\item[ATOMIC] \Avail{} Linear combination of atomic pseudo-orbitals, diagonalized
+  in the plane-wave basis; missing columns are filled with damped random vectors.
+  On the $k$-point path, atomic shells with $l>2$ are not supported.
+\item[RANDOM, other values] \NotAvail{} The value is read but ignored; the atomic
+  guess is always used. Use \blockref{RESTART}{RESTART}\texttt{/READ} to start from
+  earlier orbitals.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{INIT-HESS}{HESSIAN}{string}{\texttt{UNIT}}{\NotAvail}
+Initial Hessian for geometry optimization. The keyword is read but not used:
+L-BFGS always starts from its own scaled unit Hessian. Model Hessians
+(e.g.\ Schlegel, Lindh) are not available.
+\end{keyword}
+
+\begin{keyword}{INIT-OS}{OPEN\_SHELL}{logical}{\texttt{false}}{\Avail}
+\texttt{true} switches on a spin-polarized (local spin density) calculation
+with separate up and down orbitals. Available with the direct minimizer at
+$\Gamma$ and at $k$ points, for LDA, GGA and hybrids.
+Open shell with \kwref{WF-SOLVER}{ELECTRONIC\_SOLVER}\texttt{: davidson} is \NotAvail.
+\end{keyword}
+
+\begin{keyword}{INIT-MULT}{MULTIPLICITY}{integer}{1}{\Avail}
+Spin multiplicity $2S+1$ for an open-shell calculation, with fixed (integer)
+occupations: $N_\uparrow - N_\downarrow = 2S$. Fractional occupations and
+smearing are \NotAvail.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{OPTIMIZATION} block}
+\hypertarget{blk:OPT}{}
+%% ---------------------------------------------------------------------
+Contains the sub-block \texttt{WAVEFUNCTION} (always) and \texttt{GEOMETRY}
+(for \texttt{GEOMETRY\_OPTIMIZATION}). In molecular dynamics the
+\texttt{WAVEFUNCTION} settings control the electronic optimization at every MD step.
+
+\begin{lstlisting}[language=yaml]
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MINIMIZER: CONJUGATE_GRADIENT
+    MAX_STEPS: 200
+    GRAD_CUTOFF: 1.0e-7
+  GEOMETRY:
+    MINIMIZER: LBFGS
+    MAX_STEPS: 50
+    GRAD_CUTOFF: 5.0e-4
+\end{lstlisting}
+
+\subsection{\texttt{WAVEFUNCTION} sub-block: common keywords}
+
+\begin{keyword}{WF-MIN}{MINIMIZER}{string}{\texttt{CONJUGATE\_GRADIENT}}{\Partial}
+Algorithm of the direct minimizer.
+\begin{options}
+\item[CONJUGATE\_GRADIENT] \Avail{} Preconditioned conjugate gradient (PCG)
+  with line search. This is what the direct minimizer always uses.
+\item[DIIS, STEEPEST\_DESCENT, other] \NotAvail{} The value is printed but not
+  used. For a diagonalization-based SCF use
+  \kwref{WF-SOLVER}{ELECTRONIC\_SOLVER}\texttt{: davidson}.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{WF-MAX}{MAX\_STEPS}{integer}{800}{\Avail}
+Maximum number of electronic iterations of the direct minimizer.
+\end{keyword}
+
+\begin{keyword}{WF-GRAD}{GRAD\_CUTOFF}{real (Hartree)}{$1.0\times10^{-7}$}{\Avail}
+Convergence threshold on the largest component of the wavefunction gradient.
+Accurate forces need $10^{-6}$ or tighter; finite-difference checks use $10^{-8}$.
+\end{keyword}
+
+\begin{keyword}{WF-SOLVER}{ELECTRONIC\_SOLVER}{string}{\texttt{minimize}}{\Avail}
+\begin{options}
+\item[minimize] \Avail{} Direct minimization of the total energy (PCG).
+  Supports every feature of the code.
+\item[davidson] \Partial{} Self-consistent field with block Davidson
+  diagonalization and density mixing. Restrictions:
+  \begin{itemize}[itemsep=0pt,leftmargin=1em]
+    \item closed shell only;
+    \item \kwref{MPI-GROUPS}{MPI\_GROUPS}\texttt{ = 1} only;
+    \item at $\Gamma$: LDA/GGA only (no hybrids, no ACE); wavefunction and geometry
+      optimization and BOMD (no MTS);
+    \item with $k$ points: LDA/GGA and closed-shell hybrids on a mesh or one $k$
+      point; wavefunction and geometry optimization only (no MD); a hybrid run with
+      a $k$-point \texttt{LIST} of more than one point stops.
+  \end{itemize}
+\end{options}
+Keywords for the Davidson solver are listed below. They are ignored with
+\texttt{minimize}.
+\end{keyword}
+
+\subsection{\texttt{WAVEFUNCTION} sub-block: Davidson keywords}
+
+\begin{keyword}{DAV-NDIM}{DAVID\_NDIM}{integer, 2--4}{4}{\Avail}
+Size of the Davidson subspace as a multiple of the number of bands.
+\end{keyword}
+
+\begin{keyword}{DAV-NBND}{NBND\_EXTRA}{integer $\geq 0$}{$\max(4,\lceil 0.1\,N_\text{occ}\rceil)$}{\Avail}
+Number of empty bands added to the occupied ones (occupation zero). Empty bands
+improve Davidson convergence and give the HOMO--LUMO gap. \texttt{0} is allowed.
+\end{keyword}
+
+\begin{keyword}{DAV-ITMAX}{DAVID\_IT\_MAX}{integer}{40}{\Avail}
+Maximum Davidson iterations per SCF step.
+\end{keyword}
+
+\begin{keyword}{DAV-PREC}{DAVID\_PRECOND}{string}{\texttt{safe}}{\Avail}
+Preconditioner: \texttt{safe} (diagonal, robust) or \texttt{tpa}
+(Teter--Payne--Allan).
+\end{keyword}
+
+\begin{keyword}{DAV-THR}{DIAGO\_THR\_INIT}{real (Hartree)}{$1.0\times10^{-2}$}{\Avail}
+Initial eigenvalue convergence threshold; it is tightened adaptively during the
+SCF. A restart starts at $10^{-6}$.
+\end{keyword}
+
+\begin{keyword}{DAV-SCFMAX}{SCF\_MAX}{integer}{100}{\Avail}
+Maximum number of SCF iterations.
+\end{keyword}
+
+\begin{keyword}{DAV-SCFTOL}{SCF\_TOL}{real (Hartree)}{$1.0\times10^{-8}$}{\Avail}
+SCF convergence threshold on the estimated energy error. For hybrid functionals,
+use $10^{-9}$ if the exchange energy itself must be converged.
+\end{keyword}
+
+\begin{keyword}{DAV-MIXA}{MIX\_ALPHA}{real}{0.3}{\Avail}
+Density mixing parameter.
+\end{keyword}
+
+\begin{keyword}{DAV-MIXN}{MIX\_NHIST}{integer}{8}{\Avail}
+Number of previous densities kept by Pulay mixing.
+\end{keyword}
+
+\begin{keyword}{DAV-KERK}{MIX\_KERKER\_Q0}{real (bohr$^{-1}$)}{0.0 (off)}{\Avail}
+Kerker screening wave vector $q_0$. Helps for metals and large cells.
+\end{keyword}
+
+\begin{keyword}{DAV-MIXT}{MIX\_TYPE}{string}{\texttt{pulay}}{\Avail}
+Density mixing scheme: \texttt{pulay} or \texttt{linear}. Broyden mixing is \NotAvail.
+\end{keyword}
+
+\begin{keyword}{DAV-FPT}{DAVIDSON\_FIXED\_POT\_TEST}{logical}{\texttt{false}}{\Avail}
+Developer check: after a direct-minimizer wavefunction optimization, diagonalize
+the final fixed potential with Davidson and compare with a dense reference.
+Cannot be combined with \texttt{ELECTRONIC\_SOLVER: davidson}.
+\end{keyword}
+
+\subsection{\texttt{GEOMETRY} sub-block}
+
+\begin{keyword}{GEO-MIN}{MINIMIZER}{string}{\texttt{BFGS}}{\Partial}
+\begin{options}
+\item[LBFGS] \Avail{} Limited-memory BFGS with backtracking line search.
+\item[BFGS] \NotAvail{} Accepted by the parser (and its default), but no
+  optimizer is run.
+\item[CG, FIRE, other] \NotAvail.
+\end{options}
+\begin{warnbox}
+Always write \texttt{MINIMIZER: LBFGS} in the \texttt{GEOMETRY} sub-block.
+With the default \texttt{BFGS} the geometry optimization does not start.
+\end{warnbox}
+\end{keyword}
+
+\begin{keyword}{GEO-MAX}{MAX\_STEPS}{integer}{100}{\Avail}
+Maximum number of geometry steps.
+\end{keyword}
+
+\begin{keyword}{GEO-GRAD}{GRAD\_CUTOFF}{real (Hartree/bohr)}{$1.0\times10^{-3}$ ($10^{-4}$ if the whole \texttt{OPTIMIZATION} block is absent)}{\Avail}
+Convergence threshold on the largest nuclear force component.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{DYNAMICS} block}
+\hypertarget{blk:DYN}{}
+%% ---------------------------------------------------------------------
+Read only for \texttt{TASK: MOLECULAR\_DYNAMICS}. If the block is present,
+\texttt{TEMPERATURE}, \texttt{MAX\_STEPS} and \texttt{TIMESTEP} are required.
+If the block is absent, 300~K, 999 steps and 1~fs are used.
+
+\begin{keyword}{MD-TEMP}{TEMPERATURE}{real (K)}{required}{\Avail}
+Temperature for the initial Maxwell--Boltzmann velocities and the thermostat target.
+\end{keyword}
+
+\begin{keyword}{MD-MAX}{MAX\_STEPS}{integer}{required}{\Avail}
+Number of MD steps (outer steps for MTS).
+\end{keyword}
+
+\begin{keyword}{MD-DT}{TIMESTEP}{real (fs)}{required}{\Avail}
+Integration time step in femtoseconds (converted to atomic units internally).
+With MTS this is the inner (small) step; the outer step is
+\kwref{DFT-MTSF}{TIMESTEP\_FACTOR} times larger.
+\end{keyword}
+
+\begin{keyword}{MD-THERMO}{THERMOSTAT}{string}{none (microcanonical NVE)}{\Partial}
+\begin{options}
+\item[(absent)] \Avail{} No temperature control (NVE).
+\item[SINR] \Avail{} Stochastic isokinetic Nos\'e--Hoover RESPA thermostat
+  (canonical sampling, suited to large MTS steps). Its parameters are set internally.
+\item[NOSE, LANGEVIN, BERENDSEN, CSVR, other] \NotAvail{} The run stops.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{MD-EXTRA}{WFN\_EXTRAPOLATION}{string}{\texttt{NONE}}{\Avail}
+Initial guess of the orbitals at each new MD step.
+\begin{options}
+\item[NONE] \Avail{} Start from the converged orbitals of the previous step.
+\item[KOLAFA] \Avail{} Kolafa always-stable predictor; the electronic solver is the
+  corrector. MTS keeps separate histories for the two levels. A restart starts
+  with an empty history. Experimental for open-shell systems and for Davidson MD
+  (see \S\ref{sec:matrix}).
+\item[ASPC, linear, other] \NotAvail{} The run stops.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{MD-KK}{KOLAFA\_K}{integer, 0--4}{2}{\Avail}
+Order $K$ of the Kolafa predictor; $K+2$ previous orbital sets are stored. Memory
+is checked before allocation.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{CELL} block}
+\hypertarget{blk:CELL}{}
+%% ---------------------------------------------------------------------
+Required.
+\begin{lstlisting}[language=yaml]
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION: [5.43, 5.43, 5.43]
+  ANGLE: [90, 90, 90]
+\end{lstlisting}
+
+\begin{keyword}{CELL-UNIT}{UNIT}{string}{required}{\Avail}
+Unit of \kwref{CELL-DIM}{DIMENSION}: \texttt{ANGSTROM} or \texttt{BOHR}.
+Other values stop the run.
+\end{keyword}
+
+\begin{keyword}{CELL-DIM}{DIMENSION}{list of 3 reals}{required}{\Avail}
+Lattice constants $a$, $b$, $c$. Their meaning depends on \kwref{SYMMETRY}{SYMMETRY}.
+Always give three numbers.
+\end{keyword}
+
+\begin{keyword}{CELL-ANG}{ANGLE}{list of 3 reals (degrees)}{required}{\Avail}
+Cell angles $\alpha$ ($\mathbf b,\mathbf c$), $\beta$ ($\mathbf a,\mathbf c$),
+$\gamma$ ($\mathbf a,\mathbf b$). Used for \texttt{TRIGONAL}, \texttt{MONOCLINIC}
+and \texttt{TRICLINIC}; give \texttt{[90, 90, 90]} otherwise.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{INPUT} block}
+\hypertarget{blk:INPUT}{}
+%% ---------------------------------------------------------------------
+Required.
+
+\begin{keyword}{IN-COORD}{COORDINATES\_FILE}{string}{required}{\Avail}
+Name of the XYZ coordinate file (\S\ref{sec:xyz}).
+\end{keyword}
+
+\begin{keyword}{IN-UNIT}{UNIT}{string}{required}{\Avail}
+Unit of the coordinates: \texttt{ANGSTROM} or \texttt{BOHR}. Fractional
+(crystal) coordinates are \NotAvail.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{WAVEFUNCTION\_CUTOFF} block}
+\hypertarget{blk:CUT}{}
+%% ---------------------------------------------------------------------
+
+\begin{keyword}{CUT-VAL}{VALUE}{real}{80.0}{\Avail}
+Kinetic-energy cutoff of the plane-wave basis for the orbitals. The density
+cutoff is four times this value.
+\end{keyword}
+
+\begin{keyword}{CUT-UNIT}{UNIT}{string}{\texttt{RYDBERG}}{\Partial}
+\begin{options}
+\item[RYDBERG] \Avail
+\item[HARTREE, EV] \NotAvail{} The value is always interpreted in Rydberg.
+\end{options}
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{SPECIES} block}
+\hypertarget{blk:SPECIES}{}
+%% ---------------------------------------------------------------------
+One sub-block \texttt{LABEL1}, \texttt{LABEL2}, \dots{} per species, in the order
+in which the species appear in the coordinate file.
+\begin{lstlisting}[language=yaml]
+SPECIES:
+  LABEL1:
+    ATOM: O
+    PP_FILE: O_MT_PBE.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+  LABEL2:
+    ATOM: H
+    PP_FILE: H_MT_PBE.psp
+    LMAX: S
+\end{lstlisting}
+
+\begin{keyword}{SP-ATOM}{ATOM}{string}{required}{\Avail}
+Element symbol. Must match the symbol of the corresponding block in the
+coordinate file, otherwise the run stops with ``Species name different''.
+\end{keyword}
+
+\begin{keyword}{SP-PP}{PP\_FILE}{string}{required}{\Avail}
+Pseudopotential file. A name containing \texttt{upf} is read as UPF; any other
+name as CPMD format. All species must use the same format.
+\end{keyword}
+
+\begin{keyword}{SP-SCHEME}{PP\_SCHEME}{string}{\texttt{NONE}}{\Partial}
+Treatment of the nonlocal part of a CPMD-format pseudopotential.
+\begin{options}
+\item[KLEINMAN-BYLANDER] \Avail{} Separable Kleinman--Bylander form. Use it for
+  every CPMD-format species with $\text{\texttt{LMAX}} > \text{\texttt{S}}$.
+\item[NONE] \Avail{} Only for purely local potentials (e.g.\ H with \texttt{LMAX: S}).
+\item[GAUSS-HERMITE, other] \NotAvail.
+\end{options}
+For UPF files the keyword is not needed.
+\end{keyword}
+
+\begin{keyword}{SP-LMAX}{LMAX}{one of S, P, D, F}{required}{\Avail}
+Highest angular momentum channel of the pseudopotential. The channel
+\texttt{LMAX} is taken as the local part. Choosing a different local channel
+(\texttt{LOC}) or skipping a channel (\texttt{SKIP}) is \NotAvail.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{DFT} block}
+\hypertarget{blk:DFT}{}
+%% ---------------------------------------------------------------------
+Required. Functionals are given by their LibXC names. Use either \texttt{XC}
+(a combined functional) or \texttt{EXCHANGE} plus \texttt{CORRELATION}.
+
+\begin{lstlisting}[language=yaml]
+DFT:                          # PBE
+  EXCHANGE: GGA_X_PBE
+  CORRELATION: GGA_C_PBE
+---
+DFT:                          # PBE0 with ACE
+  XC: HYB_GGA_XC_PBEH
+  USE_ACE: true
+\end{lstlisting}
+
+\begin{keyword}{DFT-X}{EXCHANGE}{LibXC name}{\texttt{NONE}}{\Avail}
+Exchange functional, e.g.\ \texttt{LDA\_X}, \texttt{GGA\_X\_PBE}, \texttt{GGA\_X\_B88}.
+\end{keyword}
+
+\begin{keyword}{DFT-C}{CORRELATION}{LibXC name}{\texttt{NONE}}{\Avail}
+Correlation functional, e.g.\ \texttt{LDA\_C\_PZ}, \texttt{LDA\_C\_PW},
+\texttt{GGA\_C\_PBE}, \texttt{GGA\_C\_LYP}.
+\end{keyword}
+
+\begin{keyword}{DFT-XC}{XC}{LibXC name}{\texttt{NONE}}{\Avail}
+Combined exchange--correlation functional, e.g.\ \texttt{HYB\_GGA\_XC\_PBEH}
+(PBE0), \texttt{HYB\_GGA\_XC\_B3LYP}, \texttt{HYB\_GGA\_XC\_HSE06}.
+
+Supported LibXC families:
+\begin{options}
+\item[LDA\_*] \Avail
+\item[GGA\_*] \Avail
+\item[HYB\_GGA\_*] \Avail{} Global hybrids. The exact-exchange part is computed
+  with the bare Coulomb kernel.
+\item[MGGA\_*, HYB\_MGGA\_*] \NotAvail{} Meta-GGA functionals are not evaluated.
+\item[Range-separated hybrids (HSE, CAM, \dots)] \NotAvail{} The screened kernel
+  is not implemented; only the global fraction is used.
+\item[van der Waals corrections (DFT-D, vdW-DF)] \NotAvail.
+\end{options}
+An unknown name stops the run.
+\end{keyword}
+
+\begin{keyword}{DFT-SCALE}{SCALE\_EXCHANGE, SCALE\_CORRELATION, SCALE\_XC}{real in [0,1]}{1.0}{\Avail}
+Scale factors for the semilocal parts given by \texttt{EXCHANGE},
+\texttt{CORRELATION} and \texttt{XC}. Under MTS, the same keywords inside
+\texttt{LOW\_FUNC} scale the low-level functional.
+\end{keyword}
+
+\begin{keyword}{DFT-HFX}{SCALE\_HFX}{real in [0,1]}{LibXC default of the hybrid}{\Avail}
+Fraction of exact exchange. Allowed only for hybrid functionals; for a
+non-hybrid functional a non-zero value stops the run. If omitted, the fraction
+built into the LibXC functional is used (0.25 for PBE0).
+\end{keyword}
+
+\begin{keyword}{DFT-ACE}{USE\_ACE}{logical}{\texttt{false}}{\Avail}
+Use the adaptively compressed exchange operator. Strongly recommended for
+hybrid calculations; it reduces the cost of applying the exchange operator by a
+large factor. Works with and without MTS (under MTS it acts on the low level),
+at $\Gamma$ and at $k$ points, closed and open shell.
+\end{keyword}
+
+\begin{keyword}{DFT-ACER}{ACE\_REFRESH}{integer $\geq 0$}{0}{\Avail}
+\texttt{0}: build the ACE projector only at the first SCF step.
+$N>0$: rebuild it every $N$ steps, then once more after convergence, and
+converge again on that projector.
+\end{keyword}
+
+\begin{keyword}{DFT-MTS}{USE\_MTS}{logical}{\texttt{false}}{\Avail}
+Multiple time step MD. The forces are split into a high-level functional
+(\texttt{HIGH\_FUNC}, outer step) and a low-level functional
+(\texttt{LOW\_FUNC}, inner step). Only meaningful with
+\texttt{TASK: MOLECULAR\_DYNAMICS}. Not available with the Davidson solver.
+\end{keyword}
+
+\begin{keyword}{DFT-MTSF}{TIMESTEP\_FACTOR}{integer}{1}{\Avail}
+Ratio of the outer to the inner time step for MTS.
+\end{keyword}
+
+\begin{keyword}{DFT-HL}{HIGH\_FUNC, LOW\_FUNC}{sub-blocks}{required with \texttt{USE\_MTS}}{\Avail}
+Each sub-block takes \kwref{DFT-X}{EXCHANGE}, \kwref{DFT-C}{CORRELATION},
+\kwref{DFT-XC}{XC}, and the scale factors. Example (PBE0 outer, PBE inner):
+\begin{lstlisting}[language=yaml]
+DFT:
+  USE_MTS: true
+  TIMESTEP_FACTOR: 3
+  USE_ACE: true
+  HIGH_FUNC:
+    XC: HYB_GGA_XC_PBEH
+  LOW_FUNC:
+    EXCHANGE: GGA_X_PBE
+    CORRELATION: GGA_C_PBE
+\end{lstlisting}
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{KPOINTS} block}
+\hypertarget{blk:KPOINTS}{}
+%% ---------------------------------------------------------------------
+Optional. Without it the calculation uses the $\Gamma$ point only, with real
+wavefunctions. With it, complex Bloch functions are used. Give either
+\texttt{MESH} or \texttt{LIST}, not both.
+
+\begin{lstlisting}[language=yaml]
+KPOINTS:
+  MESH: [4, 4, 4]
+  SHIFT: [0, 0, 0]
+  TIME_REVERSAL: TRUE
+  QMESH: [2, 2, 2]        # optional, exact exchange only
+\end{lstlisting}
+
+\begin{keyword}{KP-MESH}{MESH}{list of 3 positive integers}{---}{\Avail}
+Monkhorst--Pack mesh $n_1\times n_2\times n_3$ with equal weights.
+\end{keyword}
+
+\begin{keyword}{KP-SHIFT}{SHIFT}{list of three 0 or 1}{[0, 0, 0]}{\Avail}
+Half-step shift of the mesh along each reciprocal vector. Requires
+\texttt{MESH}.
+\end{keyword}
+
+\begin{keyword}{KP-LIST}{LIST}{list of rows $[k_1,k_2,k_3,w]$}{---}{\Partial}
+Explicit $k$ points in crystal coordinates, each with a weight; weights are
+normalized to sum 1.
+\begin{lstlisting}[language=yaml]
+KPOINTS:
+  LIST:
+    - [0.0, 0.0, 0.0, 1.0]
+    - [0.5, 0.0, 0.0, 1.0]
+\end{lstlisting}
+Restrictions: \texttt{TIME\_REVERSAL} and \texttt{QMESH} are not allowed with
+a list. With a hybrid functional, a list of more than one point works with the
+direct minimizer for energies, but forces (geometry optimization, MD) and the
+Davidson solver stop. Band-structure paths (non-self-consistent runs) are
+\NotAvail.
+\end{keyword}
+
+\begin{keyword}{KP-UNIT}{UNIT}{string}{\texttt{CRYSTAL}}{\Partial}
+\begin{options}
+\item[CRYSTAL] \Avail{} Coordinates in units of the reciprocal lattice vectors.
+\item[CARTESIAN, TPIBA] \NotAvail{} The run stops.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{KP-FOLD}{FOLD\_TO\_BZ}{TRUE/FALSE}{\texttt{TRUE}}{\Avail}
+Fold each $k$ point into the first Brillouin zone before building the basis.
+\end{keyword}
+
+\begin{keyword}{KP-TR}{TIME\_REVERSAL}{TRUE/FALSE}{\texttt{FALSE}}{\Avail}
+Use $\mathbf k \leftrightarrow -\mathbf k$ symmetry to drop partner points and
+double the weight of the kept point. \texttt{MESH} only. Full space-group
+symmetry reduction of the $k$ mesh is \NotAvail.
+\end{keyword}
+
+\begin{keyword}{KP-QMESH}{QMESH}{list of 3 positive integers}{the $k$ mesh}{\Avail}
+Gamma-centred mesh of $q = k - k'$ vectors used in the exact-exchange sum.
+Must be commensurate with the $k$ mesh (every folded $k-q$ must be a mesh point);
+otherwise the run stops. \texttt{MESH} only.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{OUTPUT} block}
+\hypertarget{blk:OUTPUT}{}
+%% ---------------------------------------------------------------------
+
+\begin{keyword}{OUT-DEBUG}{DEBUG}{logical}{\texttt{false}}{\Avail}
+Print additional diagnostic output.
+\end{keyword}
+
+\begin{keyword}{OUT-DENS}{PRINT\_DENSITY}{logical}{\texttt{false}}{\Partial}
+Write the spin density to \texttt{rho\_spin.cube}. Restrictions: only for
+open-shell wavefunction or geometry optimization at $\Gamma$ with the direct
+minimizer, and only on a single MPI rank. Writing the total density, orbitals or
+the electrostatic potential is \NotAvail.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{RESTART} block}
+\hypertarget{blk:RESTART}{}
+%% ---------------------------------------------------------------------
+Optional. Restart files are written to \texttt{RESTART\_WF/} (wavefunction
+optimization and MD) or \texttt{RESTART\_GEO/} (geometry optimization), and can
+be read back with a different number of MPI ranks.
+
+\begin{lstlisting}[language=yaml]
+RESTART:
+  WRITE: true
+  STORE: 20
+  RESTFILE: 2
+  MAXRUNTIME: "23:30:00"
+  READ: false
+\end{lstlisting}
+
+\begin{keyword}{RS-WRITE}{WRITE}{logical}{\texttt{false}}{\Avail}
+Write restart files.
+\end{keyword}
+
+\begin{keyword}{RS-READ}{READ}{logical}{\texttt{false}}{\Partial}
+Start from restart files. For wavefunction optimization and MD the orbitals are
+read; for geometry optimization the coordinates and orbitals are read.
+Restarting an MD trajectory with its velocities and thermostat variables is
+\NotAvail{} (an MD restart re-initializes the velocities).
+$\Gamma$ and $k$-point restart files are not interchangeable.
+\end{keyword}
+
+\begin{keyword}{RS-STORE}{STORE}{integer}{0}{\Avail}
+Write a restart every \texttt{STORE} steps (geometry or MD steps). \texttt{0}:
+only at the end of the run.
+\end{keyword}
+
+\begin{keyword}{RS-STORESC}{STORE\_SC}{integer}{0}{\Avail}
+Write a restart every \texttt{STORE\_SC} electronic (SCF) iterations.
+\end{keyword}
+
+\begin{keyword}{RS-NFILE}{RESTFILE}{integer $\geq 0$}{1}{\Avail}
+Number of restart slots used in rotation.
+\end{keyword}
+
+\begin{keyword}{RS-SLOT}{READ\_SLOT}{integer}{1}{\Avail}
+Which slot to read with \texttt{READ: true}.
+\end{keyword}
+
+\begin{keyword}{RS-MAXRT}{MAXRUNTIME}{string \texttt{"HH:MM:SS"}}{\texttt{"00:00:00"} (off)}{\Avail}
+Wall time after which a restart is written, so that a batch job can save its
+state before it is killed. Set it somewhat below the job's time limit.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{PARALLEL} block}
+\hypertarget{blk:PARALLEL}{}
+%% ---------------------------------------------------------------------
+
+\begin{keyword}{MPI-GROUPS}{MPI\_GROUPS}{integer}{1}{\Avail}
+Number of MPI groups. The ranks are split into this many groups; each group
+holds the full plane-wave distribution. Groups share the work of the
+exact-exchange pair loop at $\Gamma$, and act as $k$-point pools with $k$ points.
+Must divide the number of MPI ranks. Not available with the Davidson solver.
+\end{keyword}
+
+%% =====================================================================
+\chapter{Options that are not available}
+\label{ch:notavail}
+\hypertarget{sec:notavail}{}
+%% =====================================================================
+
+The following options are either accepted by the parser but have no effect,
+stop the run, or are not implemented in version \amdversion. Click a keyword
+to see its entry.
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+\toprule
+Option & What happens / what to use instead \\
+\midrule
+\endhead
+\kwref{GEO-MIN}{MINIMIZER: BFGS} (geometry) & Default value, but no optimizer runs. Use \texttt{LBFGS}. \\
+\kwref{WF-MIN}{MINIMIZER} other than CG & Ignored; PCG is always used. \\
+\kwref{INIT-WFN}{WAVEFUNCTION} other than \texttt{ATOMIC} & Ignored; atomic guess is always used. \\
+\kwref{INIT-HESS}{HESSIAN} & Read but not used. \\
+\kwref{CUT-UNIT}{UNIT} other than \texttt{RYDBERG} & Ignored; cutoff taken in Rydberg. \\
+\kwref{IN-UNIT}{UNIT}: crystal coordinates & Not available; use \texttt{ANGSTROM} or \texttt{BOHR}. \\
+\kwref{KP-UNIT}{UNIT} other than \texttt{CRYSTAL} & Run stops. \\
+\kwref{MD-THERMO}{THERMOSTAT} other than \texttt{SINR} & Run stops. \\
+\kwref{TASK}{TASK}: Car--Parrinello, cell optimization, other & Run stops. \\
+\kwref{SYMMETRY}{SYMMETRY}: IBRAV 9, 10, 11, 13 & Not programmed; use \texttt{TRICLINIC}. \\
+\kwref{DFT-XC}{Meta-GGA, hybrid meta-GGA} & Not evaluated. \\
+\kwref{DFT-XC}{Range-separated hybrids} & Screened exchange kernel not implemented. \\
+Dispersion corrections & Not implemented. \\
+Ultrasoft / PAW pseudopotentials & Not implemented. \\
+NLCC in CPMD-format files & Run stops; use a UPF file. \\
+Mixed UPF and CPMD files & Run stops. \\
+\kwref{SP-SCHEME}{PP\_SCHEME}: Gauss--Hermite & Not implemented. \\
+\kwref{SP-LMAX}{LOC, SKIP} channels & Local channel is always \texttt{LMAX}. \\
+More than 10 species & Not supported. \\
+\kwref{INIT-MULT}{Smearing / fractional occupations} & Not implemented; integer occupations only. \\
+\kwref{WF-SOLVER}{Davidson} + open shell & Run stops. \\
+\kwref{WF-SOLVER}{Davidson} + \texttt{MPI\_GROUPS} $>1$ & Run stops. \\
+\kwref{WF-SOLVER}{Davidson} + hybrid at $\Gamma$ & Run stops; use a $k$ mesh or the direct minimizer. \\
+\kwref{WF-SOLVER}{Davidson} + MD with $k$ points & Not available; use the direct minimizer. \\
+\kwref{WF-SOLVER}{Davidson} + MTS & Run stops. \\
+\kwref{KP-LIST}{LIST} ($>1$ point) + hybrid forces or Davidson & Run stops. \\
+\kwref{KP-LIST}{LIST} + \texttt{TIME\_REVERSAL} or \texttt{QMESH} & Run stops. \\
+Band-structure (non-SCF) runs & Not implemented. \\
+Full symmetry reduction of the $k$ mesh & Only time reversal. \\
+\kwref{DAV-MIXT}{MIX\_TYPE: broyden} & Run stops. \\
+\kwref{MD-EXTRA}{WFN\_EXTRAPOLATION} other than \texttt{NONE}/\texttt{KOLAFA} & Run stops. \\
+\kwref{OUT-DENS}{PRINT\_DENSITY} in parallel, closed shell, $k$ points & No cube file is written. \\
+\kwref{RS-READ}{MD restart with velocities} & Velocities are re-initialized. \\
+GPU offload (\texttt{USE\_OPENACC}) & Not implemented. \\
+FFT through MKL DFTI & FFTW3 is required. \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+%% =====================================================================
+\chapter{Example inputs}
+%% =====================================================================
+
+\section{Water, PBE, wavefunction optimization at \texorpdfstring{$\Gamma$}{Gamma}}
+\begin{lstlisting}[language=yaml]
+TASK: WAVEFUNCTION_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MINIMIZER: CONJUGATE_GRADIENT
+    MAX_STEPS: 300
+    GRAD_CUTOFF: 1.0e-7
+SYMMETRY: CUBIC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION: [10.0, 10.0, 10.0]
+  ANGLE: [90, 90, 90]
+INPUT:
+  COORDINATES_FILE: water.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 80.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: O
+    PP_FILE: O_MT_PBE.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+  LABEL2:
+    ATOM: H
+    PP_FILE: H_MT_PBE.psp
+    LMAX: S
+DFT:
+  EXCHANGE: GGA_X_PBE
+  CORRELATION: GGA_C_PBE
+\end{lstlisting}
+
+\section{Geometry optimization with L-BFGS and restart}
+\begin{lstlisting}[language=yaml]
+TASK: GEOMETRY_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MAX_STEPS: 300
+    GRAD_CUTOFF: 1.0e-6
+  GEOMETRY:
+    MINIMIZER: LBFGS          # required: BFGS is not available
+    MAX_STEPS: 100
+    GRAD_CUTOFF: 5.0e-4
+RESTART:
+  WRITE: true
+  STORE: 5
+# ... CELL, INPUT, WAVEFUNCTION_CUTOFF, SPECIES, DFT as above
+\end{lstlisting}
+
+\section{Open-shell hybrid with ACE}
+\begin{lstlisting}[language=yaml]
+TASK: WAVEFUNCTION_OPTIMIZATION
+INITIALIZATION:
+  OPEN_SHELL: true
+  MULTIPLICITY: 3            # O2 triplet
+DFT:
+  XC: HYB_GGA_XC_PBEH
+  USE_ACE: true
+PARALLEL:
+  MPI_GROUPS: 4
+# ... remaining blocks as above
+\end{lstlisting}
+
+\section{MTS molecular dynamics, PBE0 outer / PBE inner, SINR thermostat}
+\begin{lstlisting}[language=yaml]
+TASK: MOLECULAR_DYNAMICS
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MAX_STEPS: 100
+    GRAD_CUTOFF: 1.0e-6
+DYNAMICS:
+  TEMPERATURE: 300.0
+  MAX_STEPS: 2000
+  TIMESTEP: 0.5
+  THERMOSTAT: SINR
+  WFN_EXTRAPOLATION: KOLAFA
+  KOLAFA_K: 2
+DFT:
+  USE_MTS: true
+  TIMESTEP_FACTOR: 6
+  USE_ACE: true
+  HIGH_FUNC:
+    XC: HYB_GGA_XC_PBEH
+  LOW_FUNC:
+    EXCHANGE: GGA_X_PBE
+    CORRELATION: GGA_C_PBE
+RESTART:
+  WRITE: true
+  STORE: 100
+  MAXRUNTIME: "23:30:00"
+# ... CELL, INPUT, WAVEFUNCTION_CUTOFF, SPECIES as above
+\end{lstlisting}
+
+\section{Silicon, \texorpdfstring{$k$}{k}-point mesh, Davidson SCF}
+\begin{lstlisting}[language=yaml]
+TASK: WAVEFUNCTION_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    ELECTRONIC_SOLVER: davidson
+    SCF_TOL: 1.0e-8
+    MIX_TYPE: pulay
+    MIX_ALPHA: 0.3
+SYMMETRY: FCC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION: [5.43, 5.43, 5.43]
+  ANGLE: [90, 90, 90]
+INPUT:
+  COORDINATES_FILE: si2.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 40.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: Si
+    PP_FILE: Si_ONCV_PBE.upf
+    LMAX: P
+DFT:
+  EXCHANGE: GGA_X_PBE
+  CORRELATION: GGA_C_PBE
+KPOINTS:
+  MESH: [4, 4, 4]
+  SHIFT: [0, 0, 0]
+  TIME_REVERSAL: TRUE
+\end{lstlisting}
+
+\section{Hybrid with \texorpdfstring{$k$}{k} points and a coarser \texorpdfstring{$q$}{q} mesh}
+\begin{lstlisting}[language=yaml]
+DFT:
+  XC: HYB_GGA_XC_PBEH
+  USE_ACE: true
+KPOINTS:
+  MESH: [4, 4, 4]
+  QMESH: [2, 2, 2]
+PARALLEL:
+  MPI_GROUPS: 4               # k-point pools (direct minimizer only)
+\end{lstlisting}
+
+%% =====================================================================
+\chapter*{Acknowledgement and citation}
+\addcontentsline{toc}{chapter}{Acknowledgement and citation}
+%% =====================================================================
+
+\amd{} is developed at IIT Kanpur with funding from the National Supercomputing
+Mission (NSM) and the Centre for Development of Advanced Computing (CDAC), Pune.
+If you use \amd{} in published work, please cite the program and its web page,
+\weblink. Bug reports and contributions are welcome through the GitHub
+repository or by e-mail to \href{mailto:amdkiit@gmail.com}{\texttt{amdkiit@gmail.com}}.
+
+\end{document}

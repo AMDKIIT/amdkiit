@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help with using AMDKIIT
+    url: https://github.com/AMDKIIT/amdkiit/discussions
+    about: Ask usage questions and share inputs in Discussions.
+  - name: User manual
+    url: https://github.com/AMDKIIT/amdkiit/releases/latest
+    about: The PDF manual is attached to every release.

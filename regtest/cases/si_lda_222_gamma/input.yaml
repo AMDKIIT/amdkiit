@@ -1,0 +1,38 @@
+# Bulk Si, 2x2x2 supercell of the 2-atom FCC primitive cell (16 atoms).
+# Lattice constant of the primitive cell is 5.43103 Angstrom; this cell uses
+# twice that length under SYMMETRY: FCC, so the vectors are twice the primitive
+# FCC vectors. Sampling is the Gamma point only.
+TASK: WAVEFUNCTION_OPTIMIZATION
+WAVEFUNCTION_CUTOFF:
+  VALUE: 30
+  UNIT: RYDBERG
+SYMMETRY: FCC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION:
+    - 10.86206
+    - 10.86206
+    - 10.86206
+  ANGLE:
+    - 90
+    - 90
+    - 90
+INPUT:
+  COORDINATES_FILE: input_coordinate.xyz
+  UNIT: ANGSTROM
+SPECIES:
+  LABEL1:
+    ATOM: Si
+    PP_FILE: Si_MT_LDA.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+DFT:
+  XC: XC_LDA_XC_TETER93
+OPTIMIZATION:
+  WAVEFUNCTION:
+    SCF_MAX: 2
+    ELECTRONIC_SOLVER: davidson
+    SCF_TOL: 1.0e-8
+    MINIMIZER: CONJUGATE_GRADIENT
+    MAX_STEPS: 2
+    GRAD_CUTOFF: 1.0e-7

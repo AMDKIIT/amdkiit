@@ -1,0 +1,23 @@
+# Out-of-source build trees
+build*/
+cmake-build-*/
+_deps/
+
+# Legacy configure-time artifacts (now generated under <build>/generated/)
+/version.f90
+yaml-cpp/
+
+# Fortran build products from in-source compiles
+*.mod
+*.smod
+*.o
+*.x
+.DS_Store
+# LaTeX build products
+doc/manual/*.aux
+doc/manual/*.log
+doc/manual/*.out
+doc/manual/*.toc
+doc/manual/*.fls
+doc/manual/*.fdb_latexmk
+doc/manual/*.pdf

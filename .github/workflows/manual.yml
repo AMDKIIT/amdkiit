@@ -1,0 +1,47 @@
+name: manual
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['doc/manual/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pdf:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the PDF
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: amdkiit_manual.tex
+          working_directory: doc/manual
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amdkiit-manual
+          path: doc/manual/amdkiit_manual.pdf
+
+      - name: Release notes from CHANGELOG
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" '
+            $0 ~ "^## \\[" v "\\]" {on=1; next}
+            on && /^## \[/ {exit}
+            on && /^\[[0-9.]+\]:/ {exit}
+            on {print}' CHANGELOG.md > release_notes.md
+          cp doc/manual/amdkiit_manual.pdf "AMDKIIT_Manual_${GITHUB_REF_NAME}.pdf"
+
+      - name: Attach to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AMDKIIT ${{ github.ref_name }}
+          body_path: release_notes.md
+          files: AMDKIIT_Manual_${{ github.ref_name }}.pdf
