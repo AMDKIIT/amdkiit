@@ -57,6 +57,12 @@ driver exits with status 1 if any run fails. It needs Python 3 only.
 Every case runs on 1 MPI rank. A selection also runs on 2 ranks, and with
 `MPI_GROUPS: 2`, to exercise the parallel code paths.
 
+A run may set its own energy tolerance with `"etol"` in `matrix.json`. The
+open-shell cases `ch_pbe_bomd`, `ch_pbe_mts` and `n1_tih4_triplet` use
+1e-2 Ha: after only two steps from the starting guess, their energies depend
+on the LibXC and BLAS versions at the 1e-4 to 1e-3 Ha level. All other runs
+use the default 1e-6 Ha.
+
 ## Case groups
 
 | Prefix | What it exercises |

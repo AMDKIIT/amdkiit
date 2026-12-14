@@ -210,7 +210,9 @@ def main():
             problems = sanity(res)
             if reference is not None and not problems:
                 if rid in reference:
-                    problems = compare(reference[rid], res, args.etol, args.ftol)
+                    # A run may set its own "etol" in the matrix (see README).
+                    etol = futures[fut].get("etol", args.etol)
+                    problems = compare(reference[rid], res, etol, args.ftol)
                 else:
                     problems = ["no reference entry"]
             status = "PASS" if not problems else "FAIL: " + "; ".join(problems)
