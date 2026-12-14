@@ -21,3 +21,4 @@ doc/manual/*.toc
 doc/manual/*.fls
 doc/manual/*.fdb_latexmk
 doc/manual/*.pdf
+!doc/manual/amdkiit_logo.pdf

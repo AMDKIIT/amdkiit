@@ -12,12 +12,16 @@ authors:
     affiliation: Indian Institute of Technology Kanpur
   - family-names: Ghosh
     given-names: Paramita
+    affiliation: "Centre for Development of Advanced Computing (CDAC), Pune"
+  - family-names: Agrawal
+    given-names: Nisha
+    affiliation: "Centre for Development of Advanced Computing (CDAC), Pune"
+  - family-names: Kar
+    given-names: Ritama
     affiliation: Indian Institute of Technology Kanpur
   - family-names: Sahoo
     given-names: Sudhir K.
     affiliation: Indian Institute of Technology Dharwad
-  - family-names: Kar
-    given-names: Ritama
 keywords:
   - density functional theory
   - ab initio molecular dynamics

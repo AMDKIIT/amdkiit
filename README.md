@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="doc/manual/amdkiit_logo.png" alt="AMDKIIT" width="420">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/manual/amdkiit_logo_dark.svg">
+    <img src="doc/manual/amdkiit_logo.svg" alt="AMDKIIT" width="260">
+  </picture>
 </p>
 
 <p align="center">
@@ -85,9 +88,10 @@ If you use AMDKIIT in published work, please cite it as described in
 ## Contributors
 
 - Prof. Nisanth N. Nair, IIT Kanpur
-- Dr. Paramita Ghosh, IIT Kanpur
-- Dr. Sudhir K. Sahoo, IIT Dharwad (open-shell LDA)
-- Ms. Ritama Kar
+- Dr. Paramita Ghosh, CDAC, Pune
+- Ms. Nisha Agrawal, CDAC, Pune
+- Dr. Ritama Kar, IIT Kanpur
+- Dr. Sudhir K. Sahoo, IIT Dharwad
 
 Contact: amdkiit@gmail.com
 
