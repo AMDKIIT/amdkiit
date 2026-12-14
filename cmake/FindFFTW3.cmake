@@ -9,8 +9,29 @@ if(TARGET FFTW3::fftw3)
   return()
 endif()
 
-# Config mode (does not re-enter this Find module).
-find_package(FFTW3 ${FFTW3_FIND_VERSION} CONFIG QUIET)
+# Config mode (does not re-enter this Find module). FFTW 3.3.10 packages
+# (e.g. Ubuntu 24.04) ship an FFTW3Config.cmake that includes a missing
+# FFTW3LibraryDepends.cmake without OPTIONAL, which is a hard CMake error.
+# Use the config package only when that file is present; otherwise fall
+# through to pkg-config / find_library below.
+find_path(_fftw3_cfg_dir NAMES FFTW3Config.cmake
+  PATH_SUFFIXES lib/cmake/fftw3 lib64/cmake/fftw3
+                lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/fftw3)
+set(_fftw3_cfg_ok TRUE)
+if(_fftw3_cfg_dir)
+  file(READ "${_fftw3_cfg_dir}/FFTW3Config.cmake" _fftw3_cfg_text)
+  if(_fftw3_cfg_text MATCHES "FFTW3LibraryDepends\\.cmake\"?[ \t]*\\)"
+     AND NOT EXISTS "${_fftw3_cfg_dir}/FFTW3LibraryDepends.cmake")
+    set(_fftw3_cfg_ok FALSE)
+    message(STATUS "FFTW3: ignoring broken ${_fftw3_cfg_dir}/FFTW3Config.cmake")
+  endif()
+  unset(_fftw3_cfg_text)
+endif()
+if(_fftw3_cfg_ok)
+  find_package(FFTW3 ${FFTW3_FIND_VERSION} CONFIG QUIET)
+endif()
+unset(_fftw3_cfg_dir CACHE)
+unset(_fftw3_cfg_ok)
 
 # Homebrew / some distros: Config sets FFTW3_LIBRARIES + INCLUDE_DIRS only.
 if(NOT TARGET FFTW3::fftw3 AND DEFINED FFTW3_LIBRARIES AND DEFINED FFTW3_INCLUDE_DIRS)

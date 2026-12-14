@@ -22,15 +22,43 @@ jobs:
 
       - name: Configure
         # FETCH_DEPS builds any dependency CMake cannot find (e.g. LibXC Fortran bindings).
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAMDKIIT_FETCH_DEPS=ON
+        run: |
+          set -o pipefail
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAMDKIIT_FETCH_DEPS=ON 2>&1 | tee configure.log
 
       - name: Build
-        run: cmake --build build -j 4
+        run: |
+          set -o pipefail
+          cmake --build build -j 4 2>&1 | tee build.log
 
       - name: Quick regression suite
         run: |
+          set -o pipefail
           python3 regtest/run_regtest.py --exe build/src/amdkiit2.x \
-            --compare regtest/reference.json -j 2 --mpirun "mpirun --oversubscribe"
+            --compare regtest/reference.json -j 2 --mpirun "mpirun --oversubscribe" 2>&1 | tee regtest.log
+
+      - name: Show the error on the run summary page
+        if: failure()
+        shell: python3 {0}
+        run: |
+          # Print the first CMake/compiler error, or the failed regression runs,
+          # as an annotation that is visible on the run page without the log.
+          import os, re
+          def annotate(title, lines):
+              msg = "\n".join(lines).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::error title={title}::{msg}")
+          for name in ("configure", "build"):
+              if os.path.exists(f"{name}.log"):
+                  text = open(f"{name}.log", errors="replace").read().splitlines()
+                  hits = [i for i, l in enumerate(text) if re.search(r"CMake Error|Error:|error:", l)]
+                  if hits:
+                      annotate(f"{name} failed", text[hits[0]:hits[0] + 14])
+                      break
+          if os.path.exists("regtest.log"):
+              text = open("regtest.log", errors="replace").read().splitlines()
+              fails = [l[:200] for l in text if "FAIL" in l or "passed" in l]
+              if any("FAIL" in l for l in fails):
+                  annotate("regression suite failed", fails[:20])
 
       - name: Keep outputs of failed runs
         if: failure()
