@@ -134,7 +134,19 @@ else()
   message(STATUS "FFTW3: using FFTW3::fftw3")
 endif()
 
-find_package(Libxc CONFIG QUIET COMPONENTS Fortran)
+# Some LibXC packages (e.g. Ubuntu 24.04) ship LibxcConfig.cmake without the
+# Fortran targets file; asking that config for the Fortran component is a hard
+# CMake error. Use the config package only when LibxcTargets-Fortran.cmake is
+# present; otherwise fall through to pkg-config, then AMDKIIT_FETCH_DEPS.
+find_path(_libxc_cfg_dir NAMES LibxcConfig.cmake
+  PATH_SUFFIXES lib/cmake/Libxc lib64/cmake/Libxc share/cmake/Libxc
+                lib/${CMAKE_LIBRARY_ARCHITECTURE}/cmake/Libxc)
+if(NOT _libxc_cfg_dir OR EXISTS "${_libxc_cfg_dir}/LibxcTargets-Fortran.cmake")
+  find_package(Libxc CONFIG QUIET COMPONENTS Fortran)
+else()
+  message(STATUS "LibXC: ${_libxc_cfg_dir} has no Fortran targets; skipping its CMake config")
+endif()
+unset(_libxc_cfg_dir CACHE)
 if(NOT Libxc_FOUND OR NOT TARGET Libxc::xcf03)
   # pkg-config fallback for Fortran bindings
   find_package(PkgConfig QUIET)
