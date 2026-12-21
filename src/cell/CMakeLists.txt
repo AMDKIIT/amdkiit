@@ -3,5 +3,6 @@ target_sources(amdkiit PRIVATE
   apply_pbc.f90
   gvectors.f90
   kpoints.f90
+  kpath.f90
   interpolgrid.f90
 )

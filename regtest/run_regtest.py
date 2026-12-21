@@ -2,8 +2,8 @@
 """AMDKIIT quick regression suite.
 
 Every case in matrix.json runs for a few steps only (2 wavefunction/SCF steps,
-1 geometry step, 2 MD steps). The suite checks that each run finishes and,
-with --compare, that the total energy, forces and MD energies match a
+1 geometry step, 2 MD steps). The bands_* cases converge a small SCF first. The suite checks that each run finishes and,
+with --compare, that the total energy, forces, MD and band energies match a
 recorded reference. It does not check that results are converged or
 physically accurate.
 
@@ -93,12 +93,32 @@ def parse_md_energy(path):
     return vals or None
 
 
+def parse_eigenvalues(path):
+    """Eigenvalues (Ha) of EIGENVALUES.dat (TASK: BANDS), or None."""
+    if not os.path.exists(path):
+        return None
+    vals = [float(l.split()[7]) for l in open(path) if l.strip() and not l.startswith("#")]
+    return vals or None
+
+
 def run_one(entry, exe, mpirun, workdir, timeout):
+    """One run. A case with input_scf.yaml runs that input first, in the same
+    directory: it writes the density that input.yaml (TASK: BANDS) reads."""
     rundir = prepare(entry, workdir)
-    cmd = mpirun.split() + ["-n", str(entry["np"]), exe, "input.yaml"]
     t0 = time.time()
-    with open(os.path.join(rundir, "amdkiit.out"), "w") as out, \
-         open(os.path.join(rundir, "amdkiit.err"), "w") as err:
+    if os.path.exists(os.path.join(rundir, "input_scf.yaml")):
+        rc = launch(entry, exe, mpirun, rundir, timeout, "input_scf.yaml", "scf")
+        if rc != 0:
+            return {"returncode": rc, "finished": False, "energies": {},
+                    "wall_s": round(time.time() - t0, 1)}
+    rc = launch(entry, exe, mpirun, rundir, timeout, "input.yaml", "amdkiit")
+    return collect(rundir, rc, t0)
+
+
+def launch(entry, exe, mpirun, rundir, timeout, inp, stem):
+    cmd = mpirun.split() + ["-n", str(entry["np"]), exe, inp]
+    with open(os.path.join(rundir, stem + ".out"), "w") as out, \
+         open(os.path.join(rundir, stem + ".err"), "w") as err:
         proc = subprocess.Popen(cmd, cwd=rundir, stdout=out, stderr=err,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
         try:
@@ -108,6 +128,10 @@ def run_one(entry, exe, mpirun, workdir, timeout):
             proc.wait()
             rc = 124
             err.write(f"run_regtest: killed after {timeout}s\n")
+    return rc
+
+
+def collect(rundir, rc, t0):
     text = open(os.path.join(rundir, "amdkiit.out")).read()
     result = {
         "returncode": rc,
@@ -121,6 +145,9 @@ def run_one(entry, exe, mpirun, workdir, timeout):
     md = parse_md_energy(os.path.join(rundir, "MD_ENERGY.dat"))
     if md is not None:
         result["md_energy"] = md
+    eig = parse_eigenvalues(os.path.join(rundir, "EIGENVALUES.dat"))
+    if eig is not None:
+        result["eigenvalues"] = eig
     return result
 
 
@@ -132,7 +159,7 @@ def sanity(res):
     if not res["finished"]:
         problems.append("no 'Program ended' line")
     etot = res["energies"].get("TOTAL ENERGY")
-    if etot is None:
+    if etot is None and "eigenvalues" not in res:   # TASK: BANDS prints no energy
         problems.append("no TOTAL ENERGY printed")
     bad = [k for k, v in res["energies"].items() if not math.isfinite(v)]
     if bad:
@@ -167,6 +194,14 @@ def compare(ref, new, etol, ftol):
             d = max(abs(a - b) for a, b in zip(ref["md_energy"], got))
             if not d <= etol:
                 problems.append(f"MD energy diff {d:.1e}")
+    if "eigenvalues" in ref:
+        got = new.get("eigenvalues")
+        if got is None or len(got) != len(ref["eigenvalues"]):
+            problems.append("EIGENVALUES.dat missing or different length")
+        else:
+            d = max(abs(a - b) for a, b in zip(ref["eigenvalues"], got))
+            if not d <= etol:
+                problems.append(f"eigenvalue diff {d:.1e}")
     return problems
 
 

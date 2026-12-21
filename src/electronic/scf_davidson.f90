@@ -30,7 +30,7 @@ CONTAINS
   ! Purpose: Spec §6.4 SCF with Pulay mixing and adaptive ethr at Gamma.
   !==========================================================================
     USE parallel_env, ONLY: ionode, n_cp_grps
-    USE run_control, ONLY: dav, TASK_OPTION, read_restart, tfor
+    USE run_control, ONLY: scf_converged, dav, TASK_OPTION, read_restart, tfor
     USE cell_types, ONLY: g0_stat, g0_ip, gamma_point, hg, ngpw_l, ngrho_l, &
          twopibya2, cell_volume
     USE electronic_state, ONLY: orb, nstate, occ, rho, rho_g, V_POT, &
@@ -109,6 +109,7 @@ CONTAINS
     END IF
 
     nscf_done = 0
+    scf_converged = .FALSE.
     DO scf = 1, dav%scf_max
       nscf_done = scf
       redo = .TRUE.
@@ -163,7 +164,10 @@ CONTAINS
       END DO
 
       e_prev = etotal
-      IF (dE_est < dav%scf_tol) EXIT
+      IF (dE_est < dav%scf_tol) THEN
+        scf_converged = .TRUE.
+        EXIT
+      END IF
 
       ethr = MAX(MIN(ethr, 0.1_dp * dE_est / REAL(nel, dp)), ethr_min)
       CALL density_mix_step(rho_in, rho_out_g)

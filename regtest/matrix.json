@@ -101,6 +101,10 @@
   {"case": "h2o_pbe0_sp", "np": 2, "groups": 2},
   {"case": "k6d_h2_pbe0", "np": 2, "groups": 2},
   {"case": "k8_si_pbe", "np": 2, "groups": 2},
-  {"case": "k8_si_pbe0", "np": 2, "groups": 2}
+  {"case": "k8_si_pbe0", "np": 2, "groups": 2},
+  {"case": "bands_si", "np": 1, "groups": 1},
+  {"case": "bands_si", "np": 2, "groups": 2},
+  {"case": "bands_o2", "np": 1, "groups": 1},
+  {"case": "bands_o2", "np": 2, "groups": 1}
  ]
 }

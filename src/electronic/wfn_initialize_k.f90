@@ -13,6 +13,7 @@
 !   wfn_initialize_orb_k — the guess, called from initialize on the k path
 !   k_guess_build        — the same, with the printing switched on or off
 !   k_guess_blocks       — columns of each spin block
+!   k_guess_one          — start vectors at one k for TASK: BANDS
 !   k_minimizer_bands    — append the empty minimizer bands (5.14)
 !
 ! Public data (read by k3_checks)
@@ -30,6 +31,7 @@ MODULE wfn_initialize_k
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: wfn_initialize_orb_k, k_guess_build, k_guess_blocks, k_minimizer_bands
+  PUBLIC :: k_guess_one
   PUBLIC :: kguess_with_phase, kguess_n_ao, kguess_n_ind, kguess_s_min, kguess_eig
   PUBLIC :: kguess_n_atomic, kguess_n_random, kguess_n_random_occ
 
@@ -574,6 +576,57 @@ CONTAINS
     END IF
     CALL k_orthonormalize(nloc, ngkx_l, n_s, orb_k(:, first:last, ik))
   END SUBROUTINE k_guess_fill_block
+
+  !==========================================================================
+  ! k_guess_one
+  !--------------------------------------------------------------------------
+  ! Purpose: nb start vectors at one k point, without orb_k. For TASK: BANDS.
+  ! Equation (5.11): psi(:,j) = Phi_k coef(:,j) + eta*r_j for j <= n_ind,
+  !   psi(:,j) = r_j beyond, r_j the damped random column of 5.11 e. The small
+  !   random part gives every start vector a component of every symmetry. At a
+  !   high-symmetry k a pure atomic start cannot reach a band whose symmetry
+  !   the atomic set lacks. The columns are not orthonormal: the Davidson
+  !   solver orthonormalises its start.
+  ! Arguments:
+  !   ik, ispin         intent(in)   k point, spin (key of the random columns)
+  !   nb                intent(in)   number of columns
+  !   psi(ngkx_l, nb)   intent(out)  padding rows are 0
+  ! Parallelisation: that of k_guess_matrices and k_guess_solve.
+  ! Spec section: 5.11.
+  !==========================================================================
+  SUBROUTINE k_guess_one(ik, ispin, nb, psi)
+    USE kpoint_types, ONLY: ngk_l, ngkx_l
+    USE ions_types, ONLY: NATTOT
+    IMPLICIT NONE
+    INTEGER, INTENT(IN) :: ik, ispin, nb
+    COMPLEX(dp), INTENT(OUT) :: psi(ngkx_l, nb)
+    REAL(dp), PARAMETER :: eta = 0.01_dp
+    INTEGER :: n_ao, n_ind, n_at, j, nloc
+    REAL(dp) :: s_min
+    REAL(dp), ALLOCATABLE :: eig(:)
+    COMPLEX(dp), ALLOCATABLE :: phi(:, :), smat(:, :), hmat(:, :), coef(:, :), col(:)
+
+    n_ao = NATTOT
+    nloc = ngk_l(ik)
+    ALLOCATE(phi(ngkx_l, n_ao), smat(n_ao, n_ao), hmat(n_ao, n_ao), coef(n_ao, n_ao), &
+         eig(n_ao), col(ngkx_l))
+    CALL k_guess_orbitals(ik, n_ao, phi)
+    CALL k_guess_matrices(ik, n_ao, phi, smat, hmat)
+    CALL k_guess_solve(n_ao, smat, hmat, n_ind, s_min, eig, coef)
+    n_at = MIN(nb, n_ind)
+    psi = (0.0_dp, 0.0_dp)
+    IF (n_at > 0 .AND. nloc > 0) CALL ZGEMM('N', 'N', nloc, n_at, n_ao, (1.0_dp, 0.0_dp), &
+         phi, ngkx_l, coef, n_ao, (0.0_dp, 0.0_dp), psi, ngkx_l)
+    DO j = 1, nb
+      CALL k_guess_random_column(ik, ispin, j, col)
+      IF (j <= n_at) THEN
+        psi(:, j) = psi(:, j) + eta * col
+      ELSE
+        psi(:, j) = col
+      END IF
+    END DO
+    DEALLOCATE(phi, smat, hmat, coef, eig, col)
+  END SUBROUTINE k_guess_one
 
   !==========================================================================
   ! k_guess_random_column

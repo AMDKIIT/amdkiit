@@ -34,6 +34,7 @@ SUBROUTINE initialize
   USE k2_checks, ONLY: k2_run_checks
   USE pseudopotential_k, ONLY: build_twnl_k
   USE wfn_initialize_k, ONLY: k_minimizer_bands, wfn_initialize_orb_k
+  USE bands_k, ONLY: bands_guard
   USE scf_davidson_k_mod, ONLY: k_davidson_bands
   USE k3_checks, ONLY: k3_run_checks
   USE total_energy_k, ONLY: k_ewald_shells
@@ -50,6 +51,7 @@ SUBROUTINE initialize
   if(IONODE)CALL read_and_print
   CALL reading_input
   CALL set_cp_groups   ! NEW — split MPI_COMM_WORLD into CP groups
+  IF (task_option == 'BANDS') CALL bands_guard
   CALL atom_info
   !CALL readcoordinate(coordinate_file)
   
@@ -233,7 +235,8 @@ SUBROUTINE initialize
     END IF
   END IF
   ! K3: the same band extension on the k path. The Gamma path does not reach it.
-  IF (.NOT. gamma_point) CALL k_davidson_bands
+  ! TASK: BANDS keeps nstate at the occupied count. NBND is separate.
+  IF (.NOT. gamma_point .AND. task_option /= 'BANDS') CALL k_davidson_bands
 
   IF(open_shell)THEN
     NSPIN = (MULTIPLICITY-1) ! no of unpaired electron
@@ -276,9 +279,10 @@ SUBROUTINE initialize
   ! The Gamma path does not reach this call.
   IF (.NOT. gamma_point) CALL k2_run_checks
 
+  ! TASK: BANDS builds its own guess, one k point at a time (bands_run).
   IF (gamma_point) THEN
     CALL wfn_initialize_orb
-  ELSE
+  ELSE IF (task_option /= 'BANDS') THEN
     CALL wfn_initialize_orb_k
   END IF
   ! K3-0 checks. Returns immediately unless AMDKIIT_K3_CHECKS is set.
@@ -286,7 +290,7 @@ SUBROUTINE initialize
   CALL k3_run_checks
   ! 5.14: empty bands on the k minimizer, after the guess so K3-0 still sees
   ! the occupied columns. The Gamma path does not reach this call.
-  IF (.NOT. gamma_point) CALL k_minimizer_bands
+  IF (.NOT. gamma_point .AND. task_option /= 'BANDS') CALL k_minimizer_bands
 
     IF (read_restart) THEN
     IF (TASK_OPTION.EQ.'GEOMETRY_OPTIMIZATION') THEN

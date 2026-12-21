@@ -1,5 +1,5 @@
 %% =====================================================================
-%%  AMDKIIT User Manual  (version 2.0.0)
+%%  AMDKIIT User Manual  (version 2.0.1)
 %%  Compile:  pdflatex amdkiit_manual.tex   (run twice for links / TOC)
 %%  Needs amdkiit_logo.pdf in the same folder.
 %% =====================================================================
@@ -26,7 +26,7 @@
 %% ---------------------------------------------------------------------
 %%  Version
 %% ---------------------------------------------------------------------
-\newcommand{\amdversion}{2.0.0}
+\newcommand{\amdversion}{2.0.1}
 \newcommand{\amd}{AMDKIIT}
 \newcommand{\exe}{\texttt{amdkiit2.x}}
 \newcommand{\weblink}{\url{https://github.com/AMDKIIT/amdkiit}}
@@ -219,6 +219,7 @@ MIT licence.
         (e.g.\ a hybrid) on the outer step, a cheap one on the inner step.
   \item $\Gamma$-point and $k$-point calculations ($k$-point mesh or explicit
         list, time reversal, separate $q$ mesh for exact exchange).
+  \item Band structures at fixed density along a $k$ path, for LDA and GGA.
   \item Two electronic solvers: direct minimization (preconditioned conjugate
         gradient) and self-consistent Davidson diagonalization with density
         mixing.
@@ -510,6 +511,9 @@ standard output & Input echo, setup, iteration history, energies, forces, timing
 \texttt{MD\_ENERGY.dat} & MD: step, instantaneous temperature, potential energy, total (conserved) energy, CPU time. \\
 \texttt{MD\_TRAJECTORY.xyz} & MD trajectory. \\
 \texttt{SINR\_MD} & SINR thermostat variables (when the thermostat is on). \\
+\texttt{DENSITY.dat} & Density of a single-point run (\kwref{OUT-WDENS}{WRITE\_DENSITY}), read by \kwref{TASK}{TASK}\texttt{: BANDS}. Binary. \\
+\texttt{EIGENVALUES.dat} & \texttt{BANDS}: spin, $k$ index, band, $k$ (crystal), weight, energy in Ha and in eV. \\
+\texttt{bands.dat} & \texttt{BANDS} with a \kwref{KP-PATH}{PATH}: position on the path ($2\pi/a$), then the band energies in eV. A blank line marks a break in the path, two blank lines the second spin. \\
 \texttt{rho\_spin.cube} & Spin density (\kwref{OUT-DENS}{PRINT\_DENSITY}; see restrictions). \\
 \texttt{RESTART\_WF/}, \texttt{RESTART\_GEO/} & Restart files (\blockref{RESTART}{RESTART} block). \\
 \texttt{energy.dat} & Energy components, when \kwref{OUT-DEBUG}{DEBUG} is true. \\
@@ -608,6 +612,8 @@ Block & Keyword & Default & Status \\
 \blockref{KPOINTS}{KPOINTS} & \kwref{KP-MESH}{MESH} & --- & \Avail \\
             & \kwref{KP-SHIFT}{SHIFT} & [0,0,0] & \Avail \\
             & \kwref{KP-LIST}{LIST} & --- & \Partial \\
+            & \kwref{KP-PATH}{PATH} & --- & \Avail \\
+            & \kwref{KP-LABELS}{LABELS} & none & \Avail \\
             & \kwref{KP-UNIT}{UNIT} & \texttt{CRYSTAL} & \Partial \\
             & \kwref{KP-FOLD}{FOLD\_TO\_BZ} & \texttt{TRUE} & \Avail \\
             & \kwref{KP-TR}{TIME\_REVERSAL} & \texttt{FALSE} & \Avail \\
@@ -615,6 +621,11 @@ Block & Keyword & Default & Status \\
 \midrule
 \blockref{OUTPUT}{OUTPUT} & \kwref{OUT-DEBUG}{DEBUG} & false & \Avail \\
             & \kwref{OUT-DENS}{PRINT\_DENSITY} & false & \Partial \\
+            & \kwref{OUT-WDENS}{WRITE\_DENSITY} & false & \Avail \\
+\midrule
+\blockref{BANDS}{BANDS} & \kwref{BD-FILE}{DENSITY\_FILE} & \texttt{./DENSITY.dat} & \Avail \\
+            & \kwref{BD-NBND}{NBND} & auto & \Avail \\
+            & \kwref{BD-THR}{DIAGO\_THR} & $10^{-8}$ & \Avail \\
 \midrule
 \blockref{RESTART}{RESTART} & \kwref{RS-WRITE}{WRITE} & false & \Avail \\
             & \kwref{RS-READ}{READ} & false & \Partial \\
@@ -644,6 +655,9 @@ Selects the type of calculation.
   \blockref{OPT}{OPTIMIZATION}, with \kwref{GEO-MIN}{MINIMIZER}\texttt{: LBFGS}.
 \item[MOLECULAR\_DYNAMICS] \Avail\\
   Born--Oppenheimer molecular dynamics. Needs the \blockref{DYN}{DYNAMICS} block.
+\item[BANDS] \Avail\\
+  Band energies at the $k$ points of the \blockref{KPOINTS}{KPOINTS} block, in the
+  fixed potential of a converged density. See the \blockref{BANDS}{BANDS} block.
 \item[CAR\_PARRINELLO, other tasks] \NotAvail\\
   Car--Parrinello MD, cell optimization, vibrational analysis and
   property calculations are not implemented. Any other value stops the run.
@@ -1152,8 +1166,20 @@ KPOINTS:
 Restrictions: \texttt{TIME\_REVERSAL} and \texttt{QMESH} are not allowed with
 a list. With a hybrid functional, a list of more than one point works with the
 direct minimizer for energies, but forces (geometry optimization, MD) and the
-Davidson solver stop. Band-structure paths (non-self-consistent runs) are
-\NotAvail.
+Davidson solver stop. For a band path use
+\kwref{KP-PATH}{PATH}.
+\end{keyword}
+
+\begin{keyword}{KP-PATH}{PATH}{list of rows $[k_1,k_2,k_3,N]$}{none}{\Avail}
+Path for \kwref{TASK}{TASK}\texttt{: BANDS}; other tasks stop. Crystal
+coordinates, as for \kwref{KP-LIST}{LIST}. $N$ is the number of equal intervals
+to the next row. $N=0$ leaves a break: the next row starts a new piece. $N$ of the
+last row is not used. Replaces \texttt{MESH} and \texttt{LIST}.
+\end{keyword}
+
+\begin{keyword}{KP-LABELS}{LABELS}{list of strings}{none}{\Avail}
+Names of the \texttt{PATH} rows, one each, written as comments in
+\texttt{bands.dat}.
 \end{keyword}
 
 \begin{keyword}{KP-UNIT}{UNIT}{string}{\texttt{CRYSTAL}}{\Partial}
@@ -1193,6 +1219,56 @@ Write the spin density to \texttt{rho\_spin.cube}. Restrictions: only for
 open-shell wavefunction or geometry optimization at $\Gamma$ with the direct
 minimizer, and only on a single MPI rank. Writing the total density, orbitals or
 the electrostatic potential is \NotAvail.
+\end{keyword}
+
+\begin{keyword}{OUT-WDENS}{WRITE\_DENSITY}{logical}{\texttt{false}}{\Avail}
+Write the density of the final orbitals to \texttt{DENSITY.dat}, for
+\kwref{TASK}{TASK}\texttt{: BANDS}. Only with
+\texttt{TASK: WAVEFUNCTION\_OPTIMIZATION}; other tasks stop. The file does not
+depend on the number of MPI ranks or on the $k$ points. A warning is printed when
+the SCF did not reach its tolerance.
+\end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{BANDS} block}
+\hypertarget{blk:BANDS}{}
+%% ---------------------------------------------------------------------
+
+Settings of \kwref{TASK}{TASK}\texttt{: BANDS}. The block is optional. The run
+reads the density $\rho$ of an earlier single-point run, builds the Kohn--Sham
+potential once and solves
+\[
+\Big[\tfrac12|\mathbf k+\mathbf G|^2 + V_{\sigma}[\rho] +
+\sum_{ij}|\beta_i\rangle D_{ij}\langle\beta_j|\Big]\,c_{n\mathbf k\sigma}
+= \varepsilon_{n\mathbf k\sigma}\,c_{n\mathbf k\sigma}
+\]
+at every $k$ point of the \blockref{KPOINTS}{KPOINTS} block (\texttt{PATH},
+\texttt{LIST} or \texttt{MESH}). The density is not updated and no total energy
+is printed. The zero of energy is a convention of the periodic cell: use
+differences between levels, not absolute values.
+
+The cell, atoms, cutoff, FFT mesh, functional, pseudopotentials, charge and
+multiplicity must be those of the SCF run; the run stops if they differ. The
+$k$ points of the SCF run must be converged for the density: a $\Gamma$-only
+density of a small cell gives wrong bands. Open shell and \texttt{MPI\_GROUPS}
+work. Hybrid functionals are \NotAvail. \texttt{DAVID\_NDIM},
+\texttt{DAVID\_IT\_MAX} and \texttt{DAVID\_PRECOND} of the
+\blockref{OPT}{OPTIMIZATION} block apply.
+
+The gap printed at the end uses only the $k$ points of the run.
+
+\begin{keyword}{BD-FILE}{DENSITY\_FILE}{string}{\texttt{./DENSITY.dat}}{\Avail}
+File written by \kwref{OUT-WDENS}{WRITE\_DENSITY}.
+\end{keyword}
+
+\begin{keyword}{BD-NBND}{NBND}{integer}{occupied + max(4, 10\,\%)}{\Avail}
+Number of bands per spin.
+\end{keyword}
+
+\begin{keyword}{BD-THR}{DIAGO\_THR}{real (Ha)}{$10^{-8}$}{\Avail}
+Convergence threshold of the eigenvalues. The largest residual
+$|H\psi-\varepsilon\psi|$ is printed, with a warning for any $k$ point that did
+not converge.
 \end{keyword}
 
 %% ---------------------------------------------------------------------
@@ -1303,7 +1379,7 @@ More than 10 species & Not supported. \\
 \kwref{WF-SOLVER}{Davidson} + MTS & Run stops. \\
 \kwref{KP-LIST}{LIST} ($>1$ point) + hybrid forces or Davidson & Run stops. \\
 \kwref{KP-LIST}{LIST} + \texttt{TIME\_REVERSAL} or \texttt{QMESH} & Run stops. \\
-Band-structure (non-SCF) runs & Not implemented. \\
+\kwref{TASK}{BANDS} + hybrid functional & Run stops. \\
 Full symmetry reduction of the $k$ mesh & Only time reversal. \\
 \kwref{DAV-MIXT}{MIX\_TYPE: broyden} & Run stops. \\
 \kwref{MD-EXTRA}{WFN\_EXTRAPOLATION} other than \texttt{NONE}/\texttt{KOLAFA} & Run stops. \\
@@ -1447,6 +1523,29 @@ KPOINTS:
   SHIFT: [0, 0, 0]
   TIME_REVERSAL: TRUE
 \end{lstlisting}
+
+\section{Silicon band structure}
+First run the silicon input above with
+\begin{lstlisting}[language=yaml]
+OUTPUT:
+  WRITE_DENSITY: TRUE
+\end{lstlisting}
+Then, in the same directory, run it again with these changes:
+\begin{lstlisting}[language=yaml]
+TASK: BANDS
+KPOINTS:
+  PATH:                       # k1, k2, k3, intervals to the next row
+    - [0.5, 0.5, 0.5, 20]
+    - [0.0, 0.0, 0.0, 20]
+    - [0.5, 0.0, 0.5, 0]      # 0: break in the path
+    - [0.375, 0.375, 0.75, 20]
+    - [0.0, 0.0, 0.0, 0]
+  LABELS: [L, G, X, K, G]
+BANDS:
+  DENSITY_FILE: ./DENSITY.dat
+  NBND: 8
+\end{lstlisting}
+Plot with gnuplot: \texttt{plot for [i=2:9] 'bands.dat' using 1:i with lines}.
 
 \section{Hybrid with \texorpdfstring{$k$}{k} points and a coarser \texorpdfstring{$q$}{q} mesh}
 \begin{lstlisting}[language=yaml]

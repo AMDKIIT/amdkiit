@@ -90,6 +90,18 @@ MODULE run_control
   END TYPE dav_input
   TYPE(dav_input) :: dav
 
+  ! TASK: BANDS. Bands at fixed density.
+  TYPE :: bands_input
+    CHARACTER(LEN=256) :: density_file = './DENSITY.dat'
+    INTEGER :: nbnd = -1                      ! bands per spin, -1 = automatic
+    REAL(KIND=dp) :: diago_thr = 1.0e-8_dp    ! eigenvalue change (Ha)
+  END TYPE bands_input
+  TYPE(bands_input) :: bands
+  ! OUTPUT: WRITE_DENSITY. The density file of a converged single point.
+  LOGICAL :: write_density = .FALSE.
+  ! Set by the Davidson SCF: the last run reached SCF_TOL.
+  LOGICAL :: scf_converged = .FALSE.
+
   ! Total cell charge in units of e. Absent CHARGE means 0 and leaves the
   ! neutral electron count unchanged.
   REAL(KIND=dp) :: total_charge = 0.0_dp

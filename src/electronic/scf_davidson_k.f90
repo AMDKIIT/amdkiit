@@ -100,7 +100,7 @@ CONTAINS
   SUBROUTINE scf_davidson_k(geo_step)
     USE kpoint_types, ONLY: orb_k, hgk, ngk_l, ngkx_l, nkpt
     USE parallel_env, ONLY: ionode, n_cp_grps
-    USE run_control, ONLY: dav, read_restart, TASK_OPTION, tfor
+    USE run_control, ONLY: scf_converged, dav, read_restart, TASK_OPTION, tfor
     USE cell_types, ONLY: g0_stat, g0_ip, hg, ngrho_l, twopibya2, cell_volume
     USE electronic_state, ONLY: etotal, hfx_scale, open_shell, &
          nspin_den, nstate, rho_g, tn_velec
@@ -201,6 +201,7 @@ CONTAINS
     END IF
 
     nscf_done = 0
+    scf_converged = .FALSE.
     DO scf = 1, dav%scf_max
       nscf_done = scf
       redo = .TRUE.
@@ -274,7 +275,10 @@ CONTAINS
       END DO
 
       e_prev = etotal
-      IF (dE_est < dav%scf_tol) EXIT
+      IF (dE_est < dav%scf_tol) THEN
+        scf_converged = .TRUE.
+        EXIT
+      END IF
 
       ethr = MAX(MIN(ethr, 0.1_dp * dE_est / REAL(nel, dp)), ethr_min)
       CALL density_mix_step(rho_in, rho_out_g)

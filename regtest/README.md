@@ -9,10 +9,11 @@ Every case runs for a few steps only:
 | Davidson SCF | 2 SCF iterations (`SCF_MAX: 2`) |
 | Geometry optimization | 1 geometry step |
 | Molecular dynamics (BOMD, MTS) | 2 MD steps |
+| Band structure (`TASK: BANDS`) | none: a small SCF is converged first |
 
-The results are therefore **not converged and not physically meaningful**.
+Except for `bands_*`, the results are therefore **not converged and not physically meaningful**.
 The suite checks that each run finishes, prints finite energies, and, with
-`--compare`, reproduces the total energy, forces and MD energies stored in
+`--compare`, reproduces the total energy, forces, MD energies and band energies stored in
 `reference.json`.
 
 ## Running
@@ -75,6 +76,7 @@ use the default 1e-6 Ha.
 | `k5*_*` | Open-shell O₂ with k points |
 | `k6*_*` | PBE0 with k points, MPI groups |
 | `k8_*` | MD, time reversal, k pools and PBE0 with k meshes |
+| `bands_*` | Band energies at fixed density: *k* path with *k* pools (Si), open shell (O₂) |
 | `n1_*` | Nonlinear core correction (UPF) |
 
 ## Adding a case
@@ -83,5 +85,7 @@ use the default 1e-6 Ha.
    pseudopotentials in `pp/`.
 2. Keep it short: use the step limits above.
 3. Add the run(s) to `matrix.json`.
+   A `TASK: BANDS` case also has `input_scf.yaml`, which runs first in the same
+   directory with one MPI group and writes `DENSITY.dat`.
 4. Record its reference with a build you trust:
    `--only <name> --record new.json`, then copy the entries into `reference.json`.

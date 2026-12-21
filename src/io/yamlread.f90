@@ -21,7 +21,8 @@ MODULE yamlread
   USE run_control, ONLY: coordinate_file, coordinate_unit, dav, davidson_fixed_pot_test, geo_opt, init, &
     input_filename, md, mts_timestep_factor, PATHOFINPUT, print_density, read_restart, restart_freq, &
     restart_freq_sc, restart_maxruntime, restart_nfiles, restart_read_slot, task_option, units, &
-    total_charge, use_mts, wf_opt, write_restart, wfn_extrapolation, kolafa_k, kolafa_on
+    total_charge, use_mts, wf_opt, write_restart, wfn_extrapolation, kolafa_k, kolafa_on, &
+    bands, write_density
   USE cell_types, ONLY: a_theta, cell_unit, cutoff, primitive_vec, symmetry_str, &
     use_user_mesh, user_mesh
   USE kpoint_types, ONLY: fold_to_bz, kpoints_present, kpt_from_list, kpt_mesh, &
@@ -33,6 +34,7 @@ MODULE yamlread
   USE xc_f03_lib_m 
   USE mympi, ONLY: mympi_abort
   USE random, ONLY: set_random_seed
+  USE kpath, ONLY: kpath_expand, kpath_label
   CLASS(type_node), POINTER :: root
   CHARACTER(LEN=error_length) :: error 
   CLASS(type_dictionary), POINTER :: dict,dict1
@@ -46,7 +48,10 @@ MODULE yamlread
   CHARACTER(LEN=2), ALLOCATABLE :: LABEL(:)  
   REAL(KIND=DP):: M_FACT
   REAL(KIND=DP) :: row4(4)
-  LOGICAL :: saw_mesh, saw_list
+  LOGICAL :: saw_mesh, saw_list, saw_path
+  REAL(KIND=DP), ALLOCATABLE :: path_vert(:, :)
+  INTEGER, ALLOCATABLE :: path_step(:)
+  INTEGER :: nvert
   LOGICAL :: mesh_ok
   INTEGER :: mesh_ios
   LOGICAL :: scale_hfx_given
@@ -67,9 +72,9 @@ MODULE yamlread
        task_option = root%get_string('TASK',error=io_err)                          !TASK
        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
        IF (task_option.NE.'GEOMETRY_OPTIMIZATION' .AND. task_option.NE.'WAVEFUNCTION_OPTIMIZATION' &
-        .AND. task_option.NE.'MOLECULAR_DYNAMICS')THEN
+        .AND. task_option.NE.'MOLECULAR_DYNAMICS' .AND. task_option.NE.'BANDS')THEN
               IF(IONODE)write(6,*)"Invalid TASK !! Choose 'GEOMETRY_OPTIMIZATION' or 'WAVEFUNCTION_OPTIMIZATION' &
-	      or 'MOLECULAR_DYNAMICS'" 
+	      or 'MOLECULAR_DYNAMICS' or 'BANDS'" 
        !IF (task_option.NE.'GEOMETRY_OPTIMIZATION' .AND. task_option.NE.'WAVEFUNCTION_OPTIMIZATION')THEN
        !IF(IONODE)write(6,*)"Invalid TASK !! Choose 'GEOMETRY_OPTIMIZATION' or 'WAVEFUNCTION_OPTIMIZATION'" 
               STOP
@@ -416,7 +421,33 @@ MODULE yamlread
 
             print_density = (dict%get_logical("PRINT_DENSITY",.FALSE.,error = io_err))
             IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+
+            write_density = dict%get_logical("WRITE_DENSITY", .FALSE., error=io_err)
+            IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+            IF (write_density .AND. task_option /= 'WAVEFUNCTION_OPTIMIZATION') THEN
+              IF (ionode) WRITE(6, '(A)') 'OUTPUT: WRITE_DENSITY needs TASK: WAVEFUNCTION_OPTIMIZATION'
+              STOP 1
+            END IF
           endif
+
+    ! BANDS: settings of TASK: BANDS. Every key has a default.
+    IF (task_option == 'BANDS') THEN
+      nullify(io_err)
+      dict => root%get_dictionary('BANDS', required=.FALSE., error=io_err)
+      IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+      IF (associated(dict)) THEN
+        bands%density_file = trim(dict%get_string('DENSITY_FILE', './DENSITY.dat', error=io_err))
+        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+        bands%nbnd = dict%get_integer('NBND', -1, error=io_err)
+        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+        bands%diago_thr = dict%get_real('DIAGO_THR', 1.0e-8_dp, error=io_err)
+        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+        IF (bands%nbnd == 0 .OR. bands%nbnd < -1 .OR. bands%diago_thr <= 0.0_dp) THEN
+          IF (ionode) WRITE(6, '(A)') 'BANDS: NBND and DIAGO_THR must be positive'
+          STOP 1
+        END IF
+      END IF
+    END IF
 
 
 !//===========================================================================================
@@ -952,11 +983,96 @@ ENDIF
         kpt_from_list = .TRUE.
       END IF
 
+      ! PATH: rows [k1, k2, k3, N], TASK: BANDS only. N is the number of
+      ! intervals to the next row, 0 for a break. Optional LABELS, one per row.
+      saw_path = .FALSE.
+      nullify(io_err)
+      list => dict%get_list('PATH', required=.FALSE., error=io_err)
+      IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+      IF (associated(list)) THEN
+        saw_path = .TRUE.
+        IF (task_option /= 'BANDS') THEN
+          IF (ionode) WRITE(6, '(A)') 'KPOINTS: PATH needs TASK: BANDS'
+          STOP 1
+        END IF
+        IF (saw_mesh .OR. saw_list) THEN
+          IF (ionode) WRITE(6, '(A)') 'KPOINTS: give only one of MESH, LIST and PATH'
+          STOP 1
+        END IF
+        nvert = 0
+        item => list%first
+        DO WHILE (associated(item))
+          nvert = nvert + 1
+          item => item%next
+        END DO
+        ALLOCATE(path_vert(3, nvert), path_step(nvert))
+        mesh_ok = nvert >= 1
+        ik = 0
+        item => list%first
+        DO WHILE (associated(item))
+          ik = ik + 1
+          nslot = 0
+          row4 = 0.0_dp
+          SELECT TYPE (element => item%node)
+          CLASS IS (type_list)
+            inner_item => element%first
+          CLASS DEFAULT
+            nullify(inner_item)
+          END SELECT
+          DO WHILE (associated(inner_item))
+            nslot = nslot + 1
+            IF (nslot <= 4) THEN
+              SELECT TYPE (element => inner_item%node)
+              CLASS IS (type_scalar)
+                string = element%string
+                READ(string, *, IOSTAT=mesh_ios) row4(nslot)
+                IF (mesh_ios /= 0) mesh_ok = .FALSE.
+              CLASS DEFAULT
+                mesh_ok = .FALSE.
+              END SELECT
+            END IF
+            inner_item => inner_item%next
+          END DO
+          IF (nslot /= 4 .OR. row4(4) < 0.0_dp .OR. row4(4) /= ANINT(row4(4))) mesh_ok = .FALSE.
+          path_vert(:, ik) = row4(1:3)
+          path_step(ik) = NINT(row4(4))
+          item => item%next
+        END DO
+        IF (.NOT. mesh_ok) THEN
+          IF (ionode) WRITE(6, '(A)') &
+               'KPOINTS: each PATH row needs 3 coordinates and a number of intervals >= 0'
+          STOP 1
+        END IF
+        CALL kpath_expand(nvert, path_vert, path_step)
+        ALLOCATE(kpath_label(nvert))
+        kpath_label = ''
+        nullify(io_err)
+        list => dict%get_list('LABELS', required=.FALSE., error=io_err)
+        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+        IF (associated(list)) THEN
+          ik = 0
+          item => list%first
+          DO WHILE (associated(item))
+            ik = ik + 1
+            SELECT TYPE (element => item%node)
+            CLASS IS (type_scalar)
+              IF (ik <= nvert) kpath_label(ik) = TRIM(ADJUSTL(element%string))
+            END SELECT
+            item => item%next
+          END DO
+          IF (ik /= nvert) THEN
+            IF (ionode) WRITE(6, '(A)') 'KPOINTS: LABELS needs one label for each PATH row'
+            STOP 1
+          END IF
+        END IF
+        DEALLOCATE(path_vert, path_step)
+      END IF
+
       IF (saw_mesh .AND. saw_list) THEN
         IF (ionode) WRITE(6, '(A)') 'KPOINTS: give MESH or LIST, not both'
         STOP
       END IF
-      IF (.NOT. saw_mesh .AND. .NOT. saw_list) THEN
+      IF (.NOT. saw_mesh .AND. .NOT. saw_list .AND. .NOT. saw_path) THEN
         IF (ionode) WRITE(6, '(A)') 'KPOINTS: MESH or LIST is required'
         STOP
       END IF

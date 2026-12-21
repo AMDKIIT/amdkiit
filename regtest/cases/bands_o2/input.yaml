@@ -1,0 +1,38 @@
+# Bands at the density of input_scf.yaml.
+TASK: BANDS
+INITIALIZATION:
+  WAVEFUNCTION: ATOMIC
+  OPEN_SHELL: true
+  MULTIPLICITY: 3
+SYMMETRY: ORTHORHOMBIC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION:
+    - 6.0
+    - 5.0
+    - 4.5
+  ANGLE:
+    - 90
+    - 90
+    - 90
+INPUT:
+  COORDINATES_FILE: input_coordinate.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 20.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: O
+    PP_FILE: O_MT_LDA.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+DFT:
+  XC: XC_LDA_XC_TETER93
+KPOINTS:
+  LIST:
+    - [0.0, 0.0, 0.0, 1.0]
+    - [0.25, 0.1, 0.0, 1.0]
+BANDS:
+  NBND: 8
+  DIAGO_THR: 1.0e-10
