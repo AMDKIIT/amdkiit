@@ -26,8 +26,10 @@ MODULE density
    
       DO ID=1,NSTATE,2!*NGROUP
         NSTA=MIN((NSTATE-ID+2)/2,1)!NGROUP)
+        ! The pair is skipped only when both occupations are zero.
+        TFCAL=.FALSE.
         DO I=ID,MIN(ID+2*NSTA-1,NSTATE)
-          TFCAL=(occ(I).NE.0.D0)
+          TFCAL=TFCAL.OR.(occ(I).NE.0.D0)
         ENDDO
         IF(TFCAL) THEN
           WORK=(0._dp,0._dp)
