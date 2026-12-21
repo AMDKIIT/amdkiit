@@ -285,9 +285,9 @@ wtemp = 0.0D0
         ggng(il)=(il-1)*(Gcutoff%pw)/DBLE(nspln-1)
      ENDDO
 
-    ! Channels run over (l, m, k). upf_gnl is the radial beta, indexed by projector
-    ! number, so every m of one projector shares upf_ibeta(l,k). The radial
-    ! transform is int beta(r) j_l(qr) r^2 dr (ONCVPSP stores beta, not r*beta).
+    ! Channels run over (l, m, k). upf_gnl is PP_BETA, indexed by projector
+    ! number, so every m of one projector shares upf_ibeta(l,k). PP_BETA holds
+    ! r*beta(r), so int beta(r) j_l(qr) r^2 dr has one explicit factor r.
     DO iv=1,upf_ngh(is)
       l=upf_nghtol(iv,is)+1
       k=lfval(iv,is)
@@ -298,7 +298,7 @@ wtemp = 0.0D0
         DO ir=1,meshw(is)
           xgr=xg*rr(ir,is)
           jl(ir)=sph_bes(l-1,xgr)
-          fnt(ir)=RW(IR,IS)*rr(IR,IS)*rr(IR,IS)*upf_gnl(ir,is,j)*jl(ir)
+          fnt(ir)=RW(IR,IS)*rr(IR,IS)*upf_gnl(ir,is,j)*jl(ir)
         ENDDO
         CALL simpsn(meshw(is),fnt,tmp)
         wns(il,iv,is)=fourpi*tmp
