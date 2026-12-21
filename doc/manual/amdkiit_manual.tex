@@ -260,6 +260,7 @@ Open shell (spin polarized)      & \yes & \yes & \no  & \no \\
 \texttt{MPI\_GROUPS} $>1$        & \yes & \yes & \no  & \no \\
 Meta-GGA / hybrid meta-GGA       & \no  & \no  & \no  & \no \\
 Restart (write/read)             & \yes & \yes & \yes & \yes \\
+Band structure$^{e}$             & \yes & \yes & \yes & \yes \\
 Kolafa extrapolation (MD)        & \rst$^{d}$ & \rst$^{d}$ & \rst$^{d}$ & \no \\
 \bottomrule
 \end{tabular}
@@ -271,7 +272,11 @@ $^{b}$ ACE is built internally by the hybrid Davidson $k$ SCF.
 $^{c}$ A $k$-point \texttt{LIST} with more than one point stops.
 $^{d}$ Works and is tested for closed-shell direct minimization; two
 validation checks (open-shell CH and water Davidson) do not yet meet their
-tolerance. Treat as experimental for those cases.\par}
+tolerance. Treat as experimental for those cases.
+$^{e}$ \kwref{TASK}{TASK}\texttt{: BANDS}, a separate run. The columns give the
+solver of the SCF run that wrote the density. The bands themselves work for
+LDA/GGA, closed and open shell, and \texttt{MPI\_GROUPS}; hybrid functionals
+stop.\par}
 
 %% =====================================================================
 \chapter{Compilation help}
@@ -490,6 +495,9 @@ holds an element symbol and $x$, $y$, $z$ in the unit given by
 \begin{itemize}[itemsep=1pt]
   \item \textbf{UPF} (file name contains \texttt{upf}): norm-conserving UPF
         (e.g.\ SG15 ONCV). Nonlinear core correction is read and used. \Avail
+        \textbf{Version 2.0.0 gives wrong energies and forces with UPF files}
+        (an extra factor of $r$ in the nonlocal projectors, fixed in 2.0.1).
+        Repeat such calculations. CPMD-format files are not affected.
   \item \textbf{CPMD format} (any other name, e.g.\ \texttt{.psp}):
         norm-conserving, Kleinman--Bylander form. \Avail{}
         NLCC in CPMD files is \NotAvail.
