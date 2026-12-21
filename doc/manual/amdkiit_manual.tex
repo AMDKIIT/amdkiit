@@ -1553,7 +1553,30 @@ BANDS:
   DENSITY_FILE: ./DENSITY.dat
   NBND: 8
 \end{lstlisting}
-Plot with gnuplot: \texttt{plot for [i=2:9] 'bands.dat' using 1:i with lines}.
+
+\textbf{Plotting.} \texttt{bands.dat} holds the position on the path in column 1
+and one band in each further column, in eV. Its \texttt{\# vertex} lines give the
+position and label of each corner of the path. The energies are not shifted:
+subtract the value printed as \texttt{Highest occupied (eV)} to put the top of
+the valence band at zero. The script \texttt{tools/plot\_bands.py} (Python with
+numpy and matplotlib) does the labels, breaks and spins itself:
+\begin{lstlisting}
+python3 tools/plot_bands.py bands.dat 4.397159 bands.png
+\end{lstlisting}
+With gnuplot, for the 8 bands of this example:
+\begin{lstlisting}
+set terminal pngcairo size 900,800
+set output "bands.png"
+Evbm = 4.397159      # "Highest occupied (eV)" in the output
+set xtics ("L" 0, "G" 0.866025, "X|K" 1.866025, "G" 2.926686)
+set grid xtics
+set xrange [0:2.926686]
+set ylabel "E - E_{VBM} (eV)"
+unset key
+plot for [i=2:9] "bands.dat" using 1:(column(i)-Evbm) with lines
+\end{lstlisting}
+For an open-shell run add \texttt{index 0} (spin 1) or \texttt{index 1} (spin 2)
+after the file name.
 
 \section{Hybrid with \texorpdfstring{$k$}{k} points and a coarser \texorpdfstring{$q$}{q} mesh}
 \begin{lstlisting}[language=yaml]
