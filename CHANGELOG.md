@@ -3,6 +3,47 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.2] - 2026-12-21
+
+Three errors in multi-species runs are fixed. They are in all earlier versions,
+1.0.0 included. **Check your earlier calculations against this list and repeat
+the affected ones.**
+
+### Fixed
+
+- Closed-shell runs in which some species has an odd total number of valence
+  electrons (atoms of the species times valence electrons per atom), for example
+  NH₃, HF, GaAs or glycine: the number of orbitals was rounded species by
+  species, so one or more occupied orbitals were missing and all results were
+  wrong. To check an old run: twice the "Total Number of Valence Orbital" in the
+  output must equal the "Total Number of Valence Electrons". Open-shell and
+  charged runs were not affected.
+- CPMD-format (`.psp`) pseudopotentials with two or more species: the *s*
+  projector of every species after the first was built on the radial grid of the
+  first species. Energies and forces were wrong, or the run crashed, when a
+  species listed second or later has a nonlocal *s* channel (`LMAX` of P or
+  higher) and its file has another radial grid than the first one. The result
+  depended on the order of the species. The size of the error varies: 0.003 Ha
+  for CO and 0.018 Ha for SiO. Runs with one species, and runs where only
+  species with `LMAX: S` follow the first (for example H₂O with O listed
+  first), were not affected.
+- UPF pseudopotentials with three or more species gave meaningless energies: a
+  table for two species overwrote the projector data.
+- More than 4 species overran the pseudopotential tables without a message. The
+  limit is now 10, as documented, and more species stop the run.
+
+- A neutral closed-shell run with an odd number of electrons now stops instead of
+  adding an electron.
+
+### Added
+
+- `BANDS: DOS` and `BANDS: PDOS`: total density of states, and its projection on
+  atomic orbitals (Löwdin), by species and shell and for every orbital, with the
+  Löwdin populations. New input: `DOS`, `PDOS`, `DOS_SIGMA`. Output: `DOS.dat`,
+  `PDOS.dat`, `PDOS_atoms.dat`.
+- Commented plotting scripts in `tools/`: `plot_bands` and `plot_dos`, each for
+  Python (`.py`) and gnuplot (`.gp`).
+
 ## [2.0.1] - 2026-12-21
 
 ### Added
@@ -56,6 +97,7 @@ First release of the rewritten code. The executable is now `amdkiit2.x`.
 First public version. See the
 [v1.0.0 release](https://github.com/AMDKIIT/amdkiit/releases/tag/v1.0.0).
 
+[2.0.2]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.2
 [2.0.1]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.1
 [2.0.0]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.0
 [1.0.0]: https://github.com/AMDKIIT/amdkiit/releases/tag/v1.0.0

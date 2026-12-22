@@ -111,10 +111,13 @@ MODULE ions_types
   INTEGER,        DIMENSION(:,:),  POINTER :: upf_els_beta,upf_lll,upf_kbeta
   REAL(kind=dp),        DIMENSION(:,:),  POINTER :: upf_rcut,upf_rcutus,upf_oc,upf_epseu,upf_rcut_chi,rho_atom
   REAL(kind=dp),        DIMENSION(:,:,:),POINTER :: upf_beta,upf_chi
+  ! l and label of each PP_CHI, l = -1 when the file does not give it
+  INTEGER :: upf_chi_l(lmaxx,spmax) = -1
+  CHARACTER(LEN=12) :: upf_chi_label(lmaxx,spmax) = ' '
 
   ! Atomic basis / shell data for the initial wavefunction guess
-  INTEGER NSHELL(2)     !Number of shell n per species          
-  INTEGER LSHELL(20,2)  !Number of orbital per species 
+  INTEGER NSHELL(spmax)     !Number of shell n per species          
+  INTEGER LSHELL(20,spmax)  !Number of orbital per species 
   INTEGER M1SHL,e_config(4,7,99)
   CHARACTER(LEN=2) SYMBOL(99)
   REAL(dp), DIMENSION(99) :: atom_mass

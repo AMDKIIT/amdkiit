@@ -152,7 +152,7 @@ END SUBROUTINE exp_igrxfactor
   USE max_parameter_pp
   ! Phase 4: pull symbols from domain modules (was system_data_types facade).
   USE kinds, ONLY: dp
-  USE max_parameter_pp, ONLY: nspln, splnmax, spmax
+  USE max_parameter_pp, ONLY: nspln, splnmax
   USE cell_types, ONLY: cell_volume, g0_stat, Gcutoff, hg, ngrho_l, twopibya, twopibya2
   USE ions_types, ONLY: meshv, raggio, rhos, rr, rw, sp_t, vps, vr, zv
   USE interpolgrid
@@ -168,7 +168,7 @@ END SUBROUTINE exp_igrxfactor
   REAL(KIND=dp),   DIMENSION(:),       POINTER ::vo
   REAL(KIND=dp),   DIMENSION(:),       POINTER :: ggnh
 
-  ALLOCATE(VPS(SPMAX,NGRHO_L),rhos(SPMAX,NGRHO_L))
+  ALLOCATE(VPS(sp_t,NGRHO_L),rhos(sp_t,NGRHO_L))
   ALLOCATE(voo(1:nspln,1:sp_t))
   ALLOCATE(vo(ngrho_l),ggnh(nspln))
 
@@ -230,7 +230,7 @@ END SUBROUTINE exp_igrxfactor
   USE max_parameter_pp
   ! Phase 4: pull symbols from domain modules (was system_data_types facade).
   USE kinds, ONLY: dp
-  USE max_parameter_pp, ONLY: nspln, splnmax, spmax
+  USE max_parameter_pp, ONLY: nspln, splnmax
   USE cell_types, ONLY: cell_volume, g0_stat, Gcutoff, hg, ngrho_l, twopibya, twopibya2
   USE ions_types, ONLY: l_local, lmax, meshv, raggio, rhos, rr, rw, sp_t, vps, vr, zv
   USE interpolgrid                                                                               
@@ -246,7 +246,7 @@ END SUBROUTINE exp_igrxfactor
   REAL(KIND=dp),   DIMENSION(:),       POINTER :: ggnh
   LOGICAL  :: zer
 
-  ALLOCATE(VPS(SPMAX,NGRHO_L),rhos(SPMAX,NGRHO_L))
+  ALLOCATE(VPS(sp_t,NGRHO_L),rhos(sp_t,NGRHO_L))
   ALLOCATE(voo(1:nspln,1:sp_t))
   ALLOCATE(vo(ngrho_l),ggnh(nspln))
 

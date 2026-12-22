@@ -62,19 +62,13 @@ MODULE atomic_basis
   !nelec = nelec - tot_charge_
 
   !Total number of valence orbital
-   nstate=0
-   DO is=1,sp_t
-    if(open_shell)then
-      nstate=nstate+idint(dble(atom_p_sp(is)*(zv(is))))
-    else
-       nstate=nstate+idint(dble(atom_p_sp(is)*(zv(is)))/2.d0)
-     IF(2.d0*dble(nstate).lt.dble(atom_p_sp(is)*(zv(is)))) THEN
-        nstate=nstate+1
-        PRINT *,"check NSTATE calculation"
-        EXIT
-     ENDIF
-    endif
-   ENDDO
+  ! From the total count: a species may have an odd number of electrons.
+  ! apply_total_charge checks that a closed-shell total is even.
+   if(open_shell)then
+     nstate=tn_velec
+   else
+     nstate=(tn_velec+1)/2
+   endif
   !occ number
   ALLOCATE(occ(nstate))
    if(open_shell)then

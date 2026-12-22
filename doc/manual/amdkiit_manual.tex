@@ -1,5 +1,5 @@
 %% =====================================================================
-%%  AMDKIIT User Manual  (version 2.0.1)
+%%  AMDKIIT User Manual  (version 2.0.2)
 %%  Compile:  pdflatex amdkiit_manual.tex   (run twice for links / TOC)
 %%  Needs amdkiit_logo.pdf in the same folder.
 %% =====================================================================
@@ -26,7 +26,7 @@
 %% ---------------------------------------------------------------------
 %%  Version
 %% ---------------------------------------------------------------------
-\newcommand{\amdversion}{2.0.1}
+\newcommand{\amdversion}{2.0.2}
 \newcommand{\amd}{AMDKIIT}
 \newcommand{\exe}{\texttt{amdkiit2.x}}
 \newcommand{\weblink}{\url{https://github.com/AMDKIIT/amdkiit}}
@@ -260,7 +260,7 @@ Open shell (spin polarized)      & \yes & \yes & \no  & \no \\
 \texttt{MPI\_GROUPS} $>1$        & \yes & \yes & \no  & \no \\
 Meta-GGA / hybrid meta-GGA       & \no  & \no  & \no  & \no \\
 Restart (write/read)             & \yes & \yes & \yes & \yes \\
-Band structure$^{e}$             & \yes & \yes & \yes & \yes \\
+Band structure, DOS, PDOS$^{e}$  & \yes & \yes & \yes & \yes \\
 Kolafa extrapolation (MD)        & \rst$^{d}$ & \rst$^{d}$ & \rst$^{d}$ & \no \\
 \bottomrule
 \end{tabular}
@@ -497,10 +497,15 @@ holds an element symbol and $x$, $y$, $z$ in the unit given by
         (e.g.\ SG15 ONCV). Nonlinear core correction is read and used. \Avail
         \textbf{Version 2.0.0 gives wrong energies and forces with UPF files}
         (an extra factor of $r$ in the nonlocal projectors, fixed in 2.0.1).
-        Repeat such calculations. CPMD-format files are not affected.
+        Repeat such calculations. With three or more species UPF runs need
+        version 2.0.2.
   \item \textbf{CPMD format} (any other name, e.g.\ \texttt{.psp}):
         norm-conserving, Kleinman--Bylander form. \Avail{}
         NLCC in CPMD files is \NotAvail.
+        \textbf{Versions before 2.0.2 give wrong energies and forces for some
+        runs with two or more species}: those where a species listed second or
+        later has \texttt{LMAX} above \texttt{S} and another radial grid than
+        the first. Repeat such calculations.
   \item Ultrasoft and PAW pseudopotentials: \NotAvail.
   \item Mixing UPF and CPMD files in one run: \NotAvail{} (the run stops).
 \end{itemize}
@@ -522,6 +527,8 @@ standard output & Input echo, setup, iteration history, energies, forces, timing
 \texttt{DENSITY.dat} & Density of a single-point run (\kwref{OUT-WDENS}{WRITE\_DENSITY}), read by \kwref{TASK}{TASK}\texttt{: BANDS}. Binary. \\
 \texttt{EIGENVALUES.dat} & \texttt{BANDS}: spin, $k$ index, band, $k$ (crystal), weight, energy in Ha and in eV. \\
 \texttt{bands.dat} & \texttt{BANDS} with a \kwref{KP-PATH}{PATH}: position on the path ($2\pi/a$), then the band energies in eV. A blank line marks a break in the path, two blank lines the second spin. \\
+\texttt{DOS.dat} & \texttt{BANDS} with \kwref{BD-DOS}{DOS}: energy (eV), density of states (states/eV), number of electrons below that energy. \\
+\texttt{PDOS.dat}, \texttt{PDOS\_atoms.dat} & \texttt{BANDS} with \kwref{BD-PDOS}{PDOS}: density of states per species and shell, and per atomic orbital. \\
 \texttt{rho\_spin.cube} & Spin density (\kwref{OUT-DENS}{PRINT\_DENSITY}; see restrictions). \\
 \texttt{RESTART\_WF/}, \texttt{RESTART\_GEO/} & Restart files (\blockref{RESTART}{RESTART} block). \\
 \texttt{energy.dat} & Energy components, when \kwref{OUT-DEBUG}{DEBUG} is true. \\
@@ -634,6 +641,9 @@ Block & Keyword & Default & Status \\
 \blockref{BANDS}{BANDS} & \kwref{BD-FILE}{DENSITY\_FILE} & \texttt{./DENSITY.dat} & \Avail \\
             & \kwref{BD-NBND}{NBND} & auto & \Avail \\
             & \kwref{BD-THR}{DIAGO\_THR} & $10^{-8}$ & \Avail \\
+            & \kwref{BD-DOS}{DOS} & \texttt{false} & \Avail \\
+            & \kwref{BD-PDOS}{PDOS} & \texttt{false} & \Avail \\
+            & \kwref{BD-SIGMA}{DOS\_SIGMA} & 0.1 eV & \Avail \\
 \midrule
 \blockref{RESTART}{RESTART} & \kwref{RS-WRITE}{WRITE} & false & \Avail \\
             & \kwref{RS-READ}{READ} & false & \Partial \\
@@ -1279,6 +1289,54 @@ $|H\psi-\varepsilon\psi|$ is printed, with a warning for any $k$ point that did
 not converge.
 \end{keyword}
 
+\begin{keyword}{BD-DOS}{DOS}{logical}{\texttt{false}}{\Avail}
+Write the density of states to \texttt{DOS.dat}:
+\[
+D(E) = g\sum_{n\mathbf k} w_{\mathbf k}\,
+\frac{1}{\sigma\sqrt{2\pi}}\,e^{-(E-\varepsilon_{n\mathbf k})^2/2\sigma^2}
+\]
+with $g=2$ for closed shell and $g=1$ for each spin of an open-shell run. The
+columns are the energy (eV), $D$ (states/eV per cell) and the number of
+electrons that fill the states up to that energy. Needs
+\texttt{KPOINTS:~MESH} (or \texttt{LIST}); a \texttt{PATH} stops. Use a denser
+mesh than in the SCF run and check that the result no longer changes with it.
+States above band \texttt{NBND} are missing: the output gives the energy
+below which the density of states is complete. Increase \kwref{BD-NBND}{NBND}
+to go higher.
+\end{keyword}
+
+\begin{keyword}{BD-PDOS}{PDOS}{logical}{\texttt{false}}{\Avail}
+Also write the density of states projected on atomic orbitals $\phi_\mu$. Sets
+\texttt{DOS} too. Each state counts with the weight
+\[
+P_{\mu,n\mathbf k} = \Big|\sum_\nu \big[S(\mathbf k)^{-1/2}\big]_{\mu\nu}
+\langle\phi_{\nu\mathbf k}|\psi_{n\mathbf k}\rangle\Big|^2,\qquad
+S_{\mu\nu}(\mathbf k)=\langle\phi_{\mu\mathbf k}|\phi_{\nu\mathbf k}\rangle
+\]
+(L\"owdin orthogonalization). \texttt{PDOS.dat} has one column per species and
+shell, summed over its atoms, for example \texttt{Si\_3p}, and their sum.
+\texttt{PDOS\_atoms.dat} has one column per orbital, for example
+\texttt{Si1\_3px}; atoms are numbered within their species in the order of the
+coordinate file, and $x$, $y$, $z$ are the Cartesian axes. The output also lists
+the L\"owdin populations.
+
+The orbitals are those of the pseudopotential file: every \texttt{PP\_CHI} of a
+UPF file, or the valence channels of a CPMD file. A shell that is not in the
+file uses a Slater orbital, and the output says so. $f$ orbitals are \NotAvail.
+The \emph{spilling} is the part of the occupied states that the atomic orbitals
+do not describe, usually 1--2\,\%. Empty states are described less well, so
+above the gap the projections add up to less than the total. Populations depend
+on the choice of orbitals: compare trends, not absolute values.
+\end{keyword}
+
+\begin{keyword}{BD-SIGMA}{DOS\_SIGMA}{real (eV)}{0.1}{\Avail}
+Gaussian broadening $\sigma$. The energy step of the files is $\sigma/10$. If the
+curve is a row of separate spikes, use more $k$ points or a larger $\sigma$.
+\end{keyword}
+
+In open-shell runs the files hold spin~1 first and then spin~2. Spin~1 is the
+spin with fewer electrons.
+
 %% ---------------------------------------------------------------------
 \section{\texttt{RESTART} block}
 \hypertarget{blk:RESTART}{}
@@ -1563,20 +1621,39 @@ numpy and matplotlib) does the labels, breaks and spins itself:
 \begin{lstlisting}
 python3 tools/plot_bands.py bands.dat 4.397159 bands.png
 \end{lstlisting}
-With gnuplot, for the 8 bands of this example:
+With gnuplot, in the folder of the run:
 \begin{lstlisting}
-set terminal pngcairo size 900,800
-set output "bands.png"
-Evbm = 4.397159      # "Highest occupied (eV)" in the output
-set xtics ("L" 0, "G" 0.866025, "X|K" 1.866025, "G" 2.926686)
-set grid xtics
-set xrange [0:2.926686]
-set ylabel "E - E_{VBM} (eV)"
-unset key
-plot for [i=2:9] "bands.dat" using 1:(column(i)-Evbm) with lines
+gnuplot -e "Evbm=4.397159" tools/plot_bands.gp
 \end{lstlisting}
-For an open-shell run add \texttt{index 0} (spin 1) or \texttt{index 1} (spin 2)
-after the file name.
+Both scripts are commented and start with the settings you may want to change,
+such as the energy window.
+
+\section{Silicon density of states}
+\label{ex:dos}
+The same first run as for the band structure (\texttt{WRITE\_DENSITY: TRUE}).
+Then, with the same cell, species and functional:
+\begin{lstlisting}[language=yaml]
+TASK: BANDS
+KPOINTS:
+  MESH: [12, 12, 12]
+  TIME_REVERSAL: TRUE        # about half the k points
+BANDS:
+  DENSITY_FILE: ./DENSITY.dat
+  NBND: 10
+  PDOS: TRUE                 # total and projected; DOS: TRUE for the total only
+  DOS_SIGMA: 0.2             # eV
+\end{lstlisting}
+Plot the result with one of
+\begin{lstlisting}
+python3 tools/plot_dos.py PDOS.dat pdos.png
+gnuplot -e "file='PDOS.dat'; out='pdos.png'" tools/plot_dos.gp
+\end{lstlisting}
+The scripts also take \texttt{DOS.dat} and \texttt{PDOS\_atoms.dat}, read the
+column names and put the highest occupied level at zero. To draw selected
+columns only, list them:
+\begin{lstlisting}
+python3 tools/plot_dos.py PDOS_atoms.dat si1.png Si1_3s Si1_3px
+\end{lstlisting}
 
 \section{Hybrid with \texorpdfstring{$k$}{k} points and a coarser \texorpdfstring{$q$}{q} mesh}
 \begin{lstlisting}[language=yaml]

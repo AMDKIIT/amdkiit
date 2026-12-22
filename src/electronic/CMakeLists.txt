@@ -19,6 +19,7 @@ target_sources(amdkiit PRIVATE
   wfn_initialize.f90
   wfn_initialize_k.f90
   bands_k.f90
+  pdos_k.f90
   cg.f90
   total_energy.f90
   total_energy_k.f90

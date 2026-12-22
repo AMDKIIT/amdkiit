@@ -9,12 +9,12 @@ Every case runs for a few steps only:
 | Davidson SCF | 2 SCF iterations (`SCF_MAX: 2`) |
 | Geometry optimization | 1 geometry step |
 | Molecular dynamics (BOMD, MTS) | 2 MD steps |
-| Band structure (`TASK: BANDS`) | none: a small SCF is converged first |
+| Band structure and DOS (`TASK: BANDS`) | none: a small SCF is converged first |
 
-Except for `bands_*`, the results are therefore **not converged and not physically meaningful**.
+Except for `bands_*` and `dos_*`, the results are therefore **not converged and not physically meaningful**.
 The suite checks that each run finishes, prints finite energies, and, with
-`--compare`, reproduces the total energy, forces, MD energies and band energies stored in
-`reference.json`.
+`--compare`, reproduces the total energy, forces, MD energies, band energies
+and densities of states stored in `reference.json`.
 
 ## Running
 
@@ -59,10 +59,10 @@ Every case runs on 1 MPI rank. A selection also runs on 2 ranks, and with
 `MPI_GROUPS: 2`, to exercise the parallel code paths.
 
 A run may set its own energy tolerance with `"etol"` in `matrix.json`. The
-open-shell cases `ch_pbe_bomd`, `ch_pbe_mts` and `n1_tih4_triplet` use
-1e-2 Ha: after only two steps from the starting guess, their energies depend
-on the LibXC and BLAS versions at the 1e-4 to 1e-3 Ha level. All other runs
-use the default 1e-6 Ha.
+open-shell cases `ch_pbe_bomd` and `ch_pbe_mts` use 1e-2 Ha and
+`n1_tih4_triplet` uses 2e-2 Ha: after only two steps from the starting guess,
+their energies depend on the LibXC and BLAS versions and on the number of BLAS
+threads, by up to 1.3e-2 Ha. All other runs use the default 1e-6 Ha.
 
 ## Case groups
 
@@ -77,6 +77,8 @@ use the default 1e-6 Ha.
 | `k6*_*` | PBE0 with k points, MPI groups |
 | `k8_*` | MD, time reversal, k pools and PBE0 with k meshes |
 | `bands_*` | Band energies at fixed density: *k* path with *k* pools (Si), open shell (O₂) |
+| `dos_*` | Density of states: H₂O (two species, the lighter one first), open shell O₂ with *k* pools |
+| `tisih6_*`, `sih6_*` | Three species: UPF, and two species with an odd number of electrons |
 | `n1_*` | Nonlinear core correction (UPF) |
 
 ## Adding a case

@@ -119,7 +119,7 @@ endif
   SUBROUTINE nlpro
   ! Phase 4: pull symbols from domain modules (was system_data_types facade).
   USE kinds, ONLY: dp
-  USE max_parameter_pp, ONLY: nspln, spmax
+  USE max_parameter_pp, ONLY: nspln
   USE cell_types, ONLY: cell_volume, Gcutoff, gvec, hg, ngpw_l, ngrho_l
   USE ions_types, ONLY: ngh, nghcom, nghmax, nghtol, sp_t, tkb, beta_g, wns
 
@@ -132,7 +132,7 @@ endif
   REAL(KIND=dp), DIMENSION(:,:,:),   POINTER ::ylmb
   REAL(KIND=dp), DIMENSION(:),   POINTER ::m_wns
   REAL(KIND=DP),DIMENSION(:),POINTER::  ggng
-  IF(.NOT.ASSOCIATED(beta_g))ALLOCATE(beta_g(ngpw_l,nghmax,spmax))
+  IF(.NOT.ASSOCIATED(beta_g))ALLOCATE(beta_g(ngpw_l,nghmax,sp_t))
   ALLOCATE(m_wns(ngpw_l),ggng(nspln))
   m_wns=0.0d0
   DO il=1,nspln
@@ -311,7 +311,7 @@ wtemp = 0.0D0
   SUBROUTINE upf_nlpro
   ! Phase 4: pull symbols from domain modules (was system_data_types facade).
   USE kinds, ONLY: dp
-  USE max_parameter_pp, ONLY: nspln, spmax
+  USE max_parameter_pp, ONLY: nspln
   USE cell_types, ONLY: cell_volume, Gcutoff, gvec, hg, ngpw_l, ngrho_l
   USE ions_types, ONLY: LPVAL, sp_t, beta_g, upf_ngh, upf_nghmax, wns
 
@@ -331,7 +331,7 @@ wtemp = 0.0D0
         ggng(il)=(il-1)*(Gcutoff%pw)/DBLE(nspln-1)
      ENDDO
 
-  IF(.NOT.ASSOCIATED(beta_g))ALLOCATE(beta_g(ngpw_l,upf_nghmax,spmax))
+  IF(.NOT.ASSOCIATED(beta_g))ALLOCATE(beta_g(ngpw_l,upf_nghmax,sp_t))
   !CALL initzero(ylmb,ngrho_l)
   !---------------------------------
   lpmax=0
@@ -486,7 +486,7 @@ wfc = 0.0d0
 wtemp = 0.0d0
 
   DO il=1,1!lread
-    CALL intrp_grid(rr,meshw(is),rw(1,is),meshw(is),rps(1,is,il),splnmax)!,wc,wfc,wtemp)
+    CALL intrp_grid(rr(1,is),meshw(is),rw(1,is),meshw(is),rps(1,is,il),splnmax)!,wc,wfc,wtemp)
   ENDDO
 
   CALL dcopy(meshv(is),vr(1,is,l_local(is)),1,gmax(1),1)

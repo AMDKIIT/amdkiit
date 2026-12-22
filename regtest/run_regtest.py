@@ -2,7 +2,7 @@
 """AMDKIIT quick regression suite.
 
 Every case in matrix.json runs for a few steps only (2 wavefunction/SCF steps,
-1 geometry step, 2 MD steps). The bands_* cases converge a small SCF first. The suite checks that each run finishes and,
+1 geometry step, 2 MD steps). The bands_* and dos_* cases converge a small SCF first. The suite checks that each run finishes and,
 with --compare, that the total energy, forces, MD and band energies match a
 recorded reference. It does not check that results are converged or
 physically accurate.
@@ -34,6 +34,7 @@ END_RE = re.compile(r"Program ended at")
 
 DEFAULT_ETOL = 1e-6   # Ha
 DEFAULT_FTOL = 1e-5   # Ha/bohr
+DOS_TOL = 5e-3        # integral (states) and first moment (states*eV) of a DOS column
 
 
 def run_id(entry):
@@ -101,6 +102,22 @@ def parse_eigenvalues(path):
     return vals or None
 
 
+def parse_dos(path):
+    """For every column of DOS.dat or PDOS_atoms.dat (and every spin) the sum
+    and the first moment over the energy grid, or None."""
+    if not os.path.exists(path):
+        return None
+    vals = []
+    for block in open(path).read().split("\n\n\n"):
+        rows = [[float(x) for x in l.split()] for l in block.splitlines()
+                if l.strip() and not l.startswith("#")]
+        step = rows[1][0] - rows[0][0]
+        for col in range(1, len(rows[0])):
+            vals.append(round(step * sum(r[col] for r in rows), 6))
+            vals.append(round(step * sum(r[0] * r[col] for r in rows), 6))
+    return vals
+
+
 def run_one(entry, exe, mpirun, workdir, timeout):
     """One run. A case with input_scf.yaml runs that input first, in the same
     directory: it writes the density that input.yaml (TASK: BANDS) reads."""
@@ -148,6 +165,10 @@ def collect(rundir, rc, t0):
     eig = parse_eigenvalues(os.path.join(rundir, "EIGENVALUES.dat"))
     if eig is not None:
         result["eigenvalues"] = eig
+    for key, name in (("dos", "DOS.dat"), ("pdos", "PDOS_atoms.dat")):
+        dos = parse_dos(os.path.join(rundir, name))
+        if dos is not None:
+            result[key] = dos
     return result
 
 
@@ -202,6 +223,16 @@ def compare(ref, new, etol, ftol):
             d = max(abs(a - b) for a, b in zip(ref["eigenvalues"], got))
             if not d <= etol:
                 problems.append(f"eigenvalue diff {d:.1e}")
+    for key in ("dos", "pdos"):
+        if key not in ref:
+            continue
+        got = new.get(key)
+        if got is None or len(got) != len(ref[key]):
+            problems.append(f"{key} missing or different length")
+        else:
+            d = max(abs(a - b) for a, b in zip(ref[key], got))
+            if not d <= DOS_TOL:
+                problems.append(f"{key} diff {d:.1e}")
     return problems
 
 

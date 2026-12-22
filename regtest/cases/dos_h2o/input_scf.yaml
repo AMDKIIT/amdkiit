@@ -1,0 +1,34 @@
+# SCF run: writes DENSITY.dat for input.yaml. H comes first: the grids of the two
+# pseudopotential files differ, and the result must not depend on the order.
+TASK: WAVEFUNCTION_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MINIMIZER: CONJUGATE_GRADIENT
+    GRAD_CUTOFF: 1.0e-7
+    MAX_STEPS: 200
+SYMMETRY: CUBIC
+CELL:
+  UNIT: ANGSTROM
+  DIMENSION: [6.0, 6.0, 6.0]
+  ANGLE: [90, 90, 90]
+INPUT:
+  COORDINATES_FILE: input_coordinate.xyz
+  UNIT: ANGSTROM
+WAVEFUNCTION_CUTOFF:
+  VALUE: 25.0
+  UNIT: RYDBERG
+SPECIES:
+  LABEL1:
+    ATOM: H
+    PP_FILE: H_MT_LDA.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: S
+  LABEL2:
+    ATOM: O
+    PP_FILE: O_MT_LDA.psp
+    PP_SCHEME: KLEINMAN-BYLANDER
+    LMAX: P
+DFT:
+  XC: XC_LDA_XC_TETER93
+OUTPUT:
+  WRITE_DENSITY: TRUE

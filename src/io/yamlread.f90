@@ -446,6 +446,17 @@ MODULE yamlread
           IF (ionode) WRITE(6, '(A)') 'BANDS: NBND and DIAGO_THR must be positive'
           STOP 1
         END IF
+        bands%dos = dict%get_logical('DOS', .FALSE., error=io_err)
+        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+        bands%pdos = dict%get_logical('PDOS', .FALSE., error=io_err)
+        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+        bands%dos_sigma = dict%get_real('DOS_SIGMA', 0.1_dp, error=io_err)
+        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+        IF (bands%pdos) bands%dos = .TRUE.
+        IF (bands%dos_sigma < 0.001_dp) THEN
+          IF (ionode) WRITE(6, '(A)') 'BANDS: DOS_SIGMA must be at least 0.001 eV'
+          STOP 1
+        END IF
       END IF
     END IF
 
@@ -1279,6 +1290,8 @@ END FUNCTION
    ! Phase 4: pull symbols from domain modules (was system_data_types facade).
    USE kinds, ONLY: dp
    USE run_control, ONLY: PATHOFINPUT
+   USE max_parameter_pp, ONLY: spmax
+   USE parallel_env, ONLY: ionode
    USE ions_types, ONLY: atco, atom_p_sp, atom_t, na_max, sp_t
 
    IMPLICIT NONE
@@ -1294,7 +1307,7 @@ END FUNCTION
     character(len=2), allocatable :: elements(:)
     integer, allocatable :: scr_counts(:)
 
-   ALLOCATE(scr_counts(10))
+   ALLOCATE(scr_counts(spmax))
    !ALLOCATE(LABEL(SP_T))
     previous_element="  "
     atom_t = 0
@@ -1310,6 +1323,11 @@ END FUNCTION
         if (i /= 0) exit ! Exit loop when end of file is reached
         if(current_element.ne.previous_element)then
         sp_t=sp_t+1
+        IF (sp_t > spmax) THEN
+          IF (ionode) WRITE(6, '(A,I0,A)') 'ERROR: more than ', spmax, &
+               ' species in the coordinate file. List the atoms of one species together.'
+          STOP 1
+        END IF
         else 
         scr_counts(sp_t)= scr_counts(sp_t) +1
         endif

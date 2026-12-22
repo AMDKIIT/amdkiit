@@ -95,6 +95,9 @@ MODULE run_control
     CHARACTER(LEN=256) :: density_file = './DENSITY.dat'
     INTEGER :: nbnd = -1                      ! bands per spin, -1 = automatic
     REAL(KIND=dp) :: diago_thr = 1.0e-8_dp    ! eigenvalue change (Ha)
+    LOGICAL :: dos = .FALSE.                  ! write DOS.dat
+    LOGICAL :: pdos = .FALSE.                 ! write PDOS.dat, PDOS_atoms.dat
+    REAL(KIND=dp) :: dos_sigma = 0.1_dp       ! Gaussian broadening (eV)
   END TYPE bands_input
   TYPE(bands_input) :: bands
   ! OUTPUT: WRITE_DENSITY. The density file of a converged single point.

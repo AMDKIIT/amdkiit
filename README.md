@@ -29,6 +29,7 @@ the National Supercomputing Mission (NSM) and C-DAC, Pune.
 - Two electronic solvers: preconditioned conjugate-gradient minimization and
   self-consistent Davidson diagonalization with density mixing
 - Band structures along a *k* path at fixed density (LDA and GGA)
+- Density of states, total and projected on atomic orbitals (LDA and GGA)
 - Norm-conserving pseudopotentials in CPMD (`.psp`) and UPF formats, with
   nonlinear core correction (NLCC) for UPF
 - SINR thermostat, Kolafa wavefunction extrapolation, restart files

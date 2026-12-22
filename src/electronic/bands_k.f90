@@ -14,6 +14,9 @@
 !   The zero of eps is the average electrostatic potential of the cell. Only
 !   differences between eigenvalues of one cell have a meaning.
 !
+! With BANDS: DOS or PDOS the eigenvalues of a k mesh also give the density of
+! states (dos_write, pdos_k).
+!
 ! Public routines
 !   bands_guard — stop on input that this task does not support
 !   bands_run   — the calculation
@@ -53,10 +56,13 @@ CONTAINS
   SUBROUTINE bands_guard()
     USE electronic_state, ONLY: hfx_scale, is_hybrid_func, use_ace
     USE kpoint_types, ONLY: kpoints_present, qmesh_set
-    USE run_control, ONLY: read_restart, use_mts
+    USE kpath, ONLY: kpath_present
+    USE run_control, ONLY: bands, read_restart, use_mts
     IF (.NOT. kpoints_present) CALL bands_stop('a KPOINTS block (PATH, LIST or MESH) is required')
     IF (is_hybrid_func .OR. hfx_scale > 0.0_dp .OR. use_ace) &
          CALL bands_stop('hybrid functionals are not available')
+    IF (bands%dos .AND. kpath_present) &
+         CALL bands_stop('DOS and PDOS need KPOINTS: MESH or LIST, not a PATH')
     IF (qmesh_set) CALL bands_stop('QMESH is for hybrid functionals only')
     IF (use_mts) CALL bands_stop('USE_MTS is for molecular dynamics only')
     IF (read_restart) CALL bands_stop('RESTART: READ is not used, the input is the density file')
@@ -85,6 +91,7 @@ CONTAINS
     USE cell_types, ONLY: g0_ip, g0_stat, twopibya2
     USE davidson_solver, ONLY: davidson_solve_k
     USE density, ONLY: rhog2r
+    USE dos_write, ONLY: dos_write_charges, dos_write_files
     USE density_io, ONLY: density_read
     USE electronic_state, ONLY: n_el_down, n_el_up, nspin_den, nstate, open_shell
     USE ions_types, ONLY: eigrxvps
@@ -92,13 +99,14 @@ CONTAINS
     USE kpoints, ONLY: k_pool_owns
     USE mympi, ONLY: MPI_GlobSumR2, MPI_GlobSumR2On, MPI_RBcasts
     USE parallel_env, ONLY: cp_inter_grp, ionode, n_cp_grps
+    USE pdos_k, ONLY: pdos_basis, pdos_nao, pdos_project, pdos_setup
     USE potential, ONLY: eval_pot
     USE run_control, ONLY: bands, dav
     USE wfn_initialize_k, ONLY: k_guess_one
     USE xc, ONLY: cal_vpot_ex
     INTEGER :: nbnd, nb, nocc(2), ik, is, n, m, nloc, pass, n_hpsi, n_notconv, n_iter
     REAL(dp) :: vloc_avg, worst, ethr
-    REAL(dp), ALLOCATABLE :: eps(:, :, :), res(:, :), passes(:, :)
+    REAL(dp), ALLOCATABLE :: eps(:, :, :), res(:, :), passes(:, :), proj(:, :, :, :)
     REAL(dp), ALLOCATABLE :: e_all(:), r2(:), kin(:), h_diag(:)
     COMPLEX(dp), ALLOCATABLE :: psi(:, :), hpsi(:, :)
 
@@ -107,6 +115,7 @@ CONTAINS
     nbnd = bands%nbnd
     IF (nbnd < 0) nbnd = MAXVAL(nocc) + MAX(4, (MAXVAL(nocc) + 9) / 10)
     nb = nbnd + MAX(4, nbnd / 5)
+    IF (bands%dos .AND. nbnd < MAXVAL(nocc)) CALL bands_stop('DOS needs NBND >= the occupied bands')
     IF (nb > MINVAL(ngk(1:nkpt))) CALL bands_stop('NBND is too large for the plane-wave basis')
 
     IF (ionode) THEN
@@ -132,6 +141,9 @@ CONTAINS
     eps = 0.0_dp
     res = 0.0_dp
     passes = 0.0_dp
+    IF (bands%pdos) CALL pdos_setup
+    ALLOCATE(proj(pdos_nao, nbnd, nkpt, nspin_den))
+    proj = 0.0_dp
     DO ik = 1, nkpt
       IF (.NOT. k_pool_owns(ik)) CYCLE
       nloc = ngk_l(ik)
@@ -140,6 +152,7 @@ CONTAINS
         h_diag(m) = kin(m) + vloc_avg
       END DO
       k_apply_ik = ik
+      IF (bands%pdos) CALL pdos_basis(ik)
       DO is = 1, nspin_den
         k_apply_ispin = is
         CALL k_guess_one(ik, is, nb, psi)
@@ -159,6 +172,7 @@ CONTAINS
           ethr = MAX(0.1_dp * ethr, 1.0e-15_dp)
         END DO
         eps(:, ik, is) = e_all(1:nbnd)
+        IF (bands%pdos) CALL pdos_project(ik, nbnd, psi, proj(:, :, ik, is))
         res(ik, is) = SQRT(MAXVAL(r2))
         passes(ik, is) = REAL(MIN(pass, MAX_PASS), dp)
       END DO
@@ -167,6 +181,7 @@ CONTAINS
       CALL MPI_GlobSumR2On(eps, SIZE(eps), cp_inter_grp)
       CALL MPI_GlobSumR2On(res, SIZE(res), cp_inter_grp)
       CALL MPI_GlobSumR2On(passes, SIZE(passes), cp_inter_grp)
+      IF (bands%pdos) CALL MPI_GlobSumR2On(proj, SIZE(proj), cp_inter_grp)
     END IF
     DEALLOCATE(e_all, r2, kin, h_diag, psi, hpsi)
 
@@ -182,10 +197,12 @@ CONTAINS
       END DO
       CALL bands_write_files(nbnd, nspin_den, eps)
       CALL bands_write_gap(nbnd, nspin_den, nocc, eps)
+      IF (bands%dos) CALL dos_write_files(nbnd, nspin_den, nocc, eps, pdos_nao, proj)
+      IF (bands%pdos) CALL dos_write_charges(nbnd, nspin_den, nocc, pdos_nao, proj)
       WRITE(6, '(A)') REPEAT('*', 93)
       FLUSH(6)
     END IF
-    DEALLOCATE(eps, res, passes)
+    DEALLOCATE(eps, res, passes, proj)
   END SUBROUTINE bands_run
 
 END MODULE bands_k

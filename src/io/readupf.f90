@@ -397,7 +397,7 @@ MODULE READupf
 !     ===================================================================================        
       SUBROUTINE read_wfc(i_sp,id)
       ! Phase 4: pull symbols from domain modules (was system_data_types facade).
-      USE ions_types, ONLY: upf_chi, upf_meshv, upf_nwfc
+      USE ions_types, ONLY: upf_chi, upf_chi_l, upf_chi_label, upf_meshv, upf_nwfc
       IMPLICIT NONE
       INTEGER i_sp,id
       INTEGER ir,nb,IOS
@@ -427,8 +427,14 @@ MODULE READupf
       CALL HEADER_TEST(ID,"pseudo_energy",dummy_var,l_header_end)
       !READ(dummy_var,*)upf_epseu(nb,i_sp)
       CALL HEADER_TEST(ID,"label",dummy_var,l_header_end)
+      IF (nb <= SIZE(upf_chi_l, 1)) upf_chi_label(nb,i_sp) = dummy_var
       read (id, FMT='(A)')dummy_var
-      
+      ! The line l="..." of the header, for BANDS: PDOS.
+      ir = INDEX(dummy_var, 'l="')
+      IF (ir > 0 .AND. nb <= SIZE(upf_chi_l, 1)) THEN
+        READ(dummy_var(ir+3:ir+2+INDEX(dummy_var(ir+3:), '"')-1), *, IOSTAT=ios) upf_chi_l(nb,i_sp)
+        IF (ios /= 0) upf_chi_l(nb,i_sp) = -1
+      END IF
       if(INDEX(dummy_var,">").NE.0 ) l_HEADER_end=.true.
       if(l_header_end)read (id, *, err = 105, iostat =ios)(upf_chi(ir,i_sp,nb),ir=1,upf_meshv(i_sp))
       Read (id, FMT='(A)')dummy_var
@@ -463,7 +469,9 @@ MODULE READupf
       vr(1:upf_meshv(I_SP),i_sp,1)=upf_vloc(1:upf_meshv(i_sp),i_sp)*0.5
       !CALL DSCAL(upf_meshV(I_SP),0.5D0,VR(1,I_SP,1),1)
       !upf%chi(:,:) = chi(1:upf%mesh,1:upf%nwfc)
-      RPS(1:upf_meshv(I_SP),i_sp,1:upf_nwfc(i_sp))=upf_chi(1:upf_meshv(i_sp),i_sp,1:upf_nwfc(i_sp))
+      ! rps has room for lmaxx functions.
+      l = MIN(upf_nwfc(i_sp), SIZE(rps, 3))
+      RPS(1:upf_meshv(I_SP),i_sp,1:l)=upf_chi(1:upf_meshv(i_sp),i_sp,1:l)
       RETURN
       END SUBROUTINE convert_upf_to_psp
 

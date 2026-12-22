@@ -11,7 +11,8 @@ MODULE total_charge_mod
 CONTAINS
 
   SUBROUTINE apply_total_charge()
-  ! Purpose: set the electron count and occupations for a charged cell.
+  ! Purpose: set the electron count and occupations for a charged cell, and
+  !   stop a neutral closed-shell run with an odd number of electrons.
   ! Equation: N_el = N_neutral - CHARGE, with CHARGE in units of e.
   !   Charge -1 adds one electron. Closed shell requires an even N_el and
   !   occupation 2. Open shell uses occupation 1 and NSTATE = N_el.
@@ -29,7 +30,14 @@ CONTAINS
     INTEGER :: nel, i
     REAL(dp) :: rounded
 
-    IF (total_charge == 0.0_dp) RETURN
+    IF (total_charge == 0.0_dp) THEN
+      IF (.NOT. open_shell .AND. MOD(tn_velec, 2) /= 0) THEN
+        IF (ionode) WRITE(6, '(A,I0)') &
+             'ERROR: odd number of valence electrons; set OPEN_SHELL. N_el = ', tn_velec
+        STOP 1
+      END IF
+      RETURN
+    END IF
 
     rounded = ANINT(total_charge)
     IF (ABS(total_charge - rounded) > 1.0e-8_dp) THEN
