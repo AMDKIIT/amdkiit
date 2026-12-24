@@ -3,6 +3,7 @@
 ! Preconditioned conjugate-gradient minimiser in the CPMD style.
 ! -----------------------------------------------------------------------------
 MODULE cg
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
 CONTAINS
 SUBROUTINE hess(VPP)
 ! Phase 4: pull symbols from domain modules (was system_data_types facade).
@@ -89,6 +90,7 @@ COMPLEX*16 dorb(NGPW_l,NSTATE)!,dir_prev(NGPW_l,NSTATE)
 LOGICAL PCGMIN,PREC !todo
 REAL(KIND=DP)  DT2BYE
 SAVE    ILSR
+  CALL tm_start(TM_PCG)   ! timing
 DT2BYE=5.D0*5.D0/400.D0
 !      DELT_ELEC=5.D0
 !      EMASS=400.D0
@@ -155,6 +157,7 @@ CALL HESS(VPP)
       !print*,"GGNORM",GGNORM
       endif
       !DEALlOCATE(dir_prev)
+  CALL tm_stop(TM_PCG)   ! timing
 END SUBROUTINE
 
        SUBROUTINE LINESR(P,FAC,X,Cc2,ALAM,DE,ILSR)
@@ -170,6 +173,7 @@ END SUBROUTINE
        REAL(KIND=DP)  FAC,DD,ALAM,ALAM0
        REAL(KIND=DP)  EEE,E0,E1,E2,DX,X0,A,DE
        integer I,ILSR
+  CALL tm_start(TM_LINESR)   ! timing
        CALL DSCAL(2*NGPW_l*NSTATE,FAC,P(1,1),1)
        E0=ETOTAL
        !if
@@ -258,6 +262,7 @@ END SUBROUTINE
         FAC=FAC*0.75D0
       ENDIF
         
+  CALL tm_stop(TM_LINESR)   ! timing
        END SUBROUTINE
        
        SUBROUTINE XETOT(X)
@@ -309,6 +314,7 @@ END SUBROUTINE
       REAL(KIND=DP)     FI(NSTATE)
       INTEGER    I,J
 
+  CALL tm_start(TM_PRECON)   ! timing
       DO I=1,NSTATE
         IF(occ(I).GT.0.01D0) THEN
           FI(I)=1.0D0/occ(I)
@@ -325,7 +331,9 @@ END SUBROUTINE
 
           ENDDO
         ENDDO
+  CALL tm_stop(TM_PRECON)   ! timing
       RETURN
+  CALL tm_stop(TM_PRECON)   ! timing
       END
 
 END MODULE cg

@@ -1,4 +1,5 @@
 MODULE gradient
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
 
      CONTAINS
 
@@ -13,6 +14,7 @@ MODULE gradient
      INTEGER I,J
      REAL(kind=dp) GAM(NSTATE,NSTATE),FSC(NSTATE)
 
+  CALL tm_start(TM_FORCES)   ! timing
             DO I=1,NSTATE
               IF(occ(I).EQ.0.D0) THEN
                 FSC(I)=0.D0
@@ -32,6 +34,7 @@ MODULE gradient
             CALL DGEMM('N','N',2*NGPW_L,NSTATE,NSTATE,-1.0D0,orb(1,1),2*NGPW_L,GAM(1,1),NSTATE,1.0D0,dorb(1,1),2*NGPW_L)
             IF(g0_stat) CALL clean_g0_imag(dorb,NSTATE,NGPW_L)
             CALL eval_GMAX(dorb)
+  CALL tm_stop(TM_FORCES)   ! timing
      end subroutine
 
      SUBROUTINE eval_GMAX(dorb)

@@ -1,5 +1,6 @@
 target_sources(amdkiit PRIVATE
   kinds.f90
+  timers.f90
   constants.f90
   max_parameter_pp.f90
   parallel_env.f90
@@ -12,4 +13,5 @@ target_sources(amdkiit PRIVATE
   print_logo_amdkiit.f90
   random.f90
   math.f90
+  timers_report.f90
 )

@@ -21,6 +21,7 @@
 ! Spec sections: 6 (restart), 5.7, section 8 K4.
 ! -----------------------------------------------------------------------------
 MODULE restart_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -79,12 +80,16 @@ CONTAINS
 
   SUBROUTINE restart_write_wf_k()
     IMPLICIT NONE
+  CALL tm_start(TM_RESTART_WRITE)   ! timing
     CALL k_restart_write(.FALSE., .FALSE.)
+  CALL tm_stop(TM_RESTART_WRITE)   ! timing
   END SUBROUTINE restart_write_wf_k
 
   SUBROUTINE restart_write_geo_k()
     IMPLICIT NONE
+  CALL tm_start(TM_RESTART_WRITE)   ! timing
     CALL k_restart_write(.TRUE., .FALSE.)
+  CALL tm_stop(TM_RESTART_WRITE)   ! timing
   END SUBROUTINE restart_write_geo_k
 
   SUBROUTINE restart_read_wf_k()

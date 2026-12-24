@@ -25,6 +25,7 @@
 ! orbitals of the SCF mesh at a k outside that mesh, which is not available.
 ! -----------------------------------------------------------------------------
 MODULE bands_k
+  USE timers   ! timing report; no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -101,15 +102,17 @@ CONTAINS
     USE parallel_env, ONLY: cp_inter_grp, ionode, n_cp_grps
     USE pdos_k, ONLY: pdos_basis, pdos_nao, pdos_project, pdos_setup
     USE potential, ONLY: eval_pot
+    USE restart_write_mod, ONLY: maxruntime_reached
     USE run_control, ONLY: bands, dav
     USE wfn_initialize_k, ONLY: k_guess_one
     USE xc, ONLY: cal_vpot_ex
-    INTEGER :: nbnd, nb, nocc(2), ik, is, n, m, nloc, pass, n_hpsi, n_notconv, n_iter
+    INTEGER :: nbnd, nb, nocc(2), ik, is, n, m, nloc, pass, n_hpsi, n_notconv, n_iter, nk_done
     REAL(dp) :: vloc_avg, worst, ethr
     REAL(dp), ALLOCATABLE :: eps(:, :, :), res(:, :), passes(:, :), proj(:, :, :, :)
     REAL(dp), ALLOCATABLE :: e_all(:), r2(:), kin(:), h_diag(:)
     COMPLEX(dp), ALLOCATABLE :: psi(:, :), hpsi(:, :)
 
+    CALL tm_start(TM_BANDS_DIAG)   ! timing
     nocc = nstate
     IF (open_shell) nocc = (/ n_el_up, n_el_down /)
     nbnd = bands%nbnd
@@ -144,7 +147,16 @@ CONTAINS
     IF (bands%pdos) CALL pdos_setup
     ALLOCATE(proj(pdos_nao, nbnd, nkpt, nspin_den))
     proj = 0.0_dp
+    nk_done = nkpt
     DO ik = 1, nkpt
+      ! The groups take the k points in turn, so all of them are here together
+      ! once per round, and the k points before this one are complete.
+      IF (MOD(ik - 1, n_cp_grps) == 0) THEN
+        IF (maxruntime_reached(ik)) THEN
+          nk_done = ik - 1
+          EXIT
+        END IF
+      END IF
       IF (.NOT. k_pool_owns(ik)) CYCLE
       nloc = ngk_l(ik)
       DO m = 1, nloc
@@ -184,8 +196,10 @@ CONTAINS
       IF (bands%pdos) CALL MPI_GlobSumR2On(proj, SIZE(proj), cp_inter_grp)
     END IF
     DEALLOCATE(e_all, r2, kin, h_diag, psi, hpsi)
+    CALL tm_stop(TM_BANDS_DIAG)   ! timing
 
     worst = MAXVAL(res)
+    IF (bands%dos .OR. bands%pdos) CALL tm_start(TM_BANDS_DOS)   ! timing
     IF (ionode) THEN
       WRITE(6, '(A,ES10.2,A,I0)') '  Largest residual |H psi - eps psi| (Ha) = ', worst, &
            ', most solver passes at one k = ', NINT(MAXVAL(passes))
@@ -195,13 +209,20 @@ CONTAINS
                'WARNING: bands not converged at k point ', ik, ', spin ', is, ': residual = ', res(ik, is)
         END DO
       END DO
-      CALL bands_write_files(nbnd, nspin_den, eps)
-      CALL bands_write_gap(nbnd, nspin_den, nocc, eps)
-      IF (bands%dos) CALL dos_write_files(nbnd, nspin_den, nocc, eps, pdos_nao, proj)
-      IF (bands%pdos) CALL dos_write_charges(nbnd, nspin_den, nocc, pdos_nao, proj)
+      IF (nk_done < nkpt) THEN
+        WRITE(6, '(A,I0,A,I0,A)') 'WARNING: only the first ', nk_done, ' of ', nkpt, &
+             ' k points are done (MAXRUNTIME). The gap, DOS and PDOS are not computed.'
+        IF (nk_done > 0) CALL bands_write_files(nbnd, nspin_den, eps, nk_done)
+      ELSE
+        CALL bands_write_files(nbnd, nspin_den, eps, nkpt)
+        CALL bands_write_gap(nbnd, nspin_den, nocc, eps)
+        IF (bands%dos) CALL dos_write_files(nbnd, nspin_den, nocc, eps, pdos_nao, proj)
+        IF (bands%pdos) CALL dos_write_charges(nbnd, nspin_den, nocc, pdos_nao, proj)
+      END IF
       WRITE(6, '(A)') REPEAT('*', 93)
       FLUSH(6)
     END IF
+    IF (bands%dos .OR. bands%pdos) CALL tm_stop(TM_BANDS_DOS)   ! timing
     DEALLOCATE(eps, res, passes, proj)
   END SUBROUTINE bands_run
 

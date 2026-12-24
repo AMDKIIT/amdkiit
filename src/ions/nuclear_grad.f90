@@ -3,6 +3,7 @@
 ! Ionic forces: local_pp_forces (was CPMD POTFOR) uses state_range for KS states.
 ! -----------------------------------------------------------------------------
 MODULE nuclear_grad
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
 
      CONTAINS
      SUBROUTINE local_pp_forces
@@ -21,6 +22,7 @@ MODULE nuclear_grad
      COMPLEX*16 RP,RHET,RHOG,RHETS,RHOGS,GX,GY,GZ,VCGS,TXX,TYY,TZZ,EI123
      REAL(KIND=DP)    OMTP
      INTEGER    IG1,IG,ISA,IS,IA
+  CALL tm_start(TM_LOCAL_PP_FORCES)   ! timing
       OMTP=2.D0*cell_volume*twopibya
       IG1=1
       IF(g0_stat) IG1=2
@@ -58,7 +60,9 @@ MODULE nuclear_grad
       ! caller of local_pp_forces. Runs without a core correction skip it.
       IF (any_nlcc) CALL nlcc_forces
 
+  CALL tm_stop(TM_LOCAL_PP_FORCES)   ! timing
       RETURN
+  CALL tm_stop(TM_LOCAL_PP_FORCES)   ! timing
       END
        SUBROUTINE NLFOR
          ! Phase 4: pull symbols from domain modules (was system_data_types facade).
@@ -74,6 +78,7 @@ MODULE nuclear_grad
       REAL(KIND=DP)        WEIGHT,TEMP!,TT,TDBL
       INTEGER ISUB,IK,ISA0,IS,IV,JV,I,II,ISPIN,ISA,L,KI,LI,L2,LJ,KJ,IA
       real(KIND=DP)  wk1_1,wk1_2,wk1_3,wk2_1,wk2_2,wk2_3
+  CALL tm_start(TM_NL_FORCES)   ! timing
       CALL D_FNL
           ISA0=0
           DO IS=1,sp_t
@@ -101,6 +106,7 @@ MODULE nuclear_grad
             ISA0 = ISA0 + atom_p_sp(IS)
           ENDDO
        DEALLOCATE(dfnl_g)
+  CALL tm_stop(TM_NL_FORCES)   ! timing
        END SUBROUTINE
        SUBROUTINE UPF_D_FNL
        ! Phase 4: pull symbols from domain modules (was system_data_types facade).
@@ -185,6 +191,7 @@ IMPLICIT NONE
 REAL(KIND=DP)        WEIGHT,TEMP,TT
 INTEGER ISUB,IK,ISA0,IS,IV,JV,I,II,ISPIN,ISA,L,KI,LI,L2,LJ,KJ,IA
 !REAL(KIND=DP)  
+  CALL tm_start(TM_NL_FORCES)   ! timing
 CALL UPF_D_FNL
        isa0=0
        DO is=1,sp_t
@@ -220,6 +227,7 @@ CALL UPF_D_FNL
            isa0=isa0+atom_p_sp(is)
        ENDDO
 
+  CALL tm_stop(TM_NL_FORCES)   ! timing
 END SUBROUTINE
 
 

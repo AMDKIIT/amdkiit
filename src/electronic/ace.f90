@@ -1,4 +1,5 @@
 MODULE ace_module
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   USE kinds, ONLY: dp
   USE cell_types, ONLY: ngpw_l
@@ -101,12 +102,14 @@ ENDIF
     IF (.NOT. use_ace) RETURN
     IF (.NOT. ace_initialized) CALL ace_initialize
     IF (.NOT. ace_initialized) RETURN
+  CALL tm_start(TM_ACE_BUILD)   ! timing
 
     IF (ace_two_spin_blocks()) THEN
       CALL ace_build_spin(1, 1, n_el_up, orb, dorb_hfx)
       CALL ace_build_spin(2, n_el_up+1, n_el_down, orb, dorb_hfx)
       ace_valid = .TRUE.
       ace_refresh = .FALSE.
+  CALL tm_stop(TM_ACE_BUILD)   ! timing
       RETURN
     END IF
 
@@ -130,6 +133,7 @@ ENDIF
 
     ace_valid = .TRUE.
     ace_refresh = .FALSE.
+  CALL tm_stop(TM_ACE_BUILD)   ! timing
   END SUBROUTINE ace_build
 
   SUBROUTINE ace_apply(orb,dorb,ehfx)
@@ -142,11 +146,13 @@ ENDIF
 
     ehfx = 0.0_dp
     IF (.NOT. use_ace .OR. .NOT. ace_valid) RETURN
+  CALL tm_start(TM_ACE_APPLY)   ! timing
 
     IF (ace_two_spin_blocks()) THEN
       ace_dorb = (0.0_dp,0.0_dp)
       CALL ace_apply_spin(1, 1, n_el_up, orb, dorb, ehfx)
       CALL ace_apply_spin(2, n_el_up+1, n_el_down, orb, dorb, ehfx)
+  CALL tm_stop(TM_ACE_APPLY)   ! timing
       RETURN
     END IF
 
@@ -169,6 +175,7 @@ ENDIF
     DO i = 1,nstate
       ehfx = ehfx - 0.5_dp*ace_mat(i,i)
     END DO
+  CALL tm_stop(TM_ACE_APPLY)   ! timing
   END SUBROUTINE ace_apply
 
   ! Build the ACE factor for spin block s. Columns i0:i0+ns-1 are B_s.

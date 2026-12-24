@@ -30,13 +30,15 @@ CONTAINS
   ! Arguments:
   !   nbnd, nspin              intent(in)
   !   eps(nbnd, nkpt, nspin)   intent(in)  Ha
+  !   nk                       intent(in)  k points to write, 1..nk (nkpt, or
+  !                                        fewer after MAXRUNTIME)
   ! Parallelisation: none.
   !==========================================================================
-  SUBROUTINE bands_write_files(nbnd, nspin, eps)
+  SUBROUTINE bands_write_files(nbnd, nspin, eps, nk)
     USE cell_types, ONLY: b_cell
     USE kpath, ONLY: kpath_axis, kpath_break, kpath_label, kpath_present, kpath_vertex
     USE kpoint_types, ONLY: nkpt, wk, xkf_in
-    INTEGER, INTENT(IN) :: nbnd, nspin
+    INTEGER, INTENT(IN) :: nbnd, nspin, nk
     REAL(dp), INTENT(IN) :: eps(nbnd, nkpt, nspin)
     INTEGER :: ik, is, n
     REAL(dp), ALLOCATABLE :: x(:)
@@ -45,7 +47,7 @@ CONTAINS
     WRITE(OUT_UNIT, '(A)') '# spin    ik     n        k1            k2            k3        weight' // &
          '          eps (Ha)          eps (eV)'
     DO is = 1, nspin
-      DO ik = 1, nkpt
+      DO ik = 1, nk
         DO n = 1, nbnd
           WRITE(OUT_UNIT, '(I5,2I7,3F14.8,F13.8,2F18.10)') is, ik, n, xkf_in(:, ik), wk(ik), &
                eps(n, ik, is), eps(n, ik, is) * HA_EV
@@ -60,14 +62,14 @@ CONTAINS
     CALL kpath_axis(b_cell, x)
     OPEN(UNIT=OUT_UNIT, FILE='bands.dat', STATUS='REPLACE')
     WRITE(OUT_UNIT, '(A)') '# x (2pi/a), then the band energies (eV)'
-    DO ik = 1, nkpt
+    DO ik = 1, nk
       IF (kpath_vertex(ik) > 0) WRITE(OUT_UNIT, '(A,F12.6,3F10.5,2X,A)') '# vertex x, k: ', &
            x(ik), xkf_in(:, ik), TRIM(kpath_label(kpath_vertex(ik)))
     END DO
     DO is = 1, nspin
       IF (is > 1) WRITE(OUT_UNIT, '(/)')
       IF (nspin > 1) WRITE(OUT_UNIT, '(A,I0)') '# spin ', is
-      DO ik = 1, nkpt
+      DO ik = 1, nk
         IF (kpath_break(ik)) WRITE(OUT_UNIT, '(A)') ''
         WRITE(OUT_UNIT, '(F12.6,*(F14.6))') x(ik), eps(:, ik, is) * HA_EV
       END DO

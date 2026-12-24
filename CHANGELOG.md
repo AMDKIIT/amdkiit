@@ -3,6 +3,43 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [2.0.3] - 2026-12-24
+
+### Added
+
+- Timing report at the end of every run: wall-clock time in seconds and the
+  number of calls of the main phases and operations, averaged over the MPI
+  ranks, with the load imbalance across ranks. It lists the ten most expensive
+  sections and the call tree, with each section below its caller. The
+  optional `TIMING` block sets the detail (`LEVEL`: 0 off, 1 default, 2
+  kernels and communication, 3 per-iteration trace) and an optional CSV file
+  (`FILE`). Results are unchanged.
+- `RESTART: MAXRUNTIME` works for every `TASK`. Before, only the
+  conjugate-gradient wavefunction optimization used it. Geometry optimization
+  writes the coordinates and orbitals, MD finishes its step and writes the
+  orbitals, and `BANDS` writes the eigenvalues of the finished *k* points.
+- `tools/maxruntime_test.py` tests this for every task.
+
+### Changed
+
+- `Elapsed Time` and the times printed by the Davidson solver are wall-clock
+  times. They were CPU times.
+
+### Fixed
+
+- `RESTART: MAXRUNTIME` used CPU time instead of wall time, so a run that waits
+  for MPI or the disk stopped too late, and a run with threaded libraries too
+  early. The run now also prints a message when it stops for this reason.
+- With `MPI_GROUPS` > 1 the groups could decide differently at `MAXRUNTIME`
+  and hang. All ranks now stop at the same iteration.
+- With *k* points the restart at `MAXRUNTIME` was written only after the band
+  energies, which can take longer than the minimization. It is now written at
+  once and the band energies are skipped.
+- With `RESTART: WRITE`, MD and the Davidson wavefunction optimization wrote no
+  restart file. They now write it at the end of the run.
+- A Davidson run with *k* points and `RESTART: READ` started from the density of
+  the atoms. It now continues from the density of the orbitals that were read.
+
 ## [2.0.2] - 2026-12-21
 
 Three errors in multi-species runs are fixed. They are in all earlier versions,
@@ -97,6 +134,7 @@ First release of the rewritten code. The executable is now `amdkiit2.x`.
 First public version. See the
 [v1.0.0 release](https://github.com/AMDKIIT/amdkiit/releases/tag/v1.0.0).
 
+[2.0.3]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.3
 [2.0.2]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.2
 [2.0.1]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.1
 [2.0.0]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.0

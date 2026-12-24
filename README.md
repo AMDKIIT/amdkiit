@@ -23,6 +23,7 @@ the National Supercomputing Mission (NSM) and C-DAC, Pune.
 - Closed-shell and open-shell (spin-polarized) calculations
 - LDA, GGA and hybrid GGA functionals (e.g. PBE0) through LibXC
 - Exact exchange with the adaptively compressed exchange (ACE) operator
+- Timing report at the end of each run: wall-clock seconds and call counts of the main operations (`TIMING` block)
 - Multiple time step (MTS) MD: hybrid on the outer step, GGA on the inner step
 - Γ-point and *k*-point sampling (Monkhorst–Pack mesh or explicit list,
   time reversal, separate *q* mesh for exact exchange)

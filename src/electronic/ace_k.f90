@@ -15,6 +15,7 @@
 ! Spec sections: 5.8, 5.9, section 8 K7. Davidson k hybrids use the same xi.
 ! -----------------------------------------------------------------------------
 MODULE ace_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -186,6 +187,7 @@ CONTAINS
     REAL(dp) :: herm
     LOGICAL :: have_full
 
+  CALL tm_start(TM_ACE_K_BUILD)   ! timing
     ace_k_valid = .FALSE.
     ace_k_nproj = 0
     IF (PRESENT(n_occ)) THEN
@@ -258,6 +260,7 @@ CONTAINS
     END DO
     IF (have_full) DEALLOCATE(c_full)
     ace_k_valid = .TRUE.
+  CALL tm_stop(TM_ACE_K_BUILD)   ! timing
   END SUBROUTINE ace_k_build
 
   !==========================================================================
@@ -284,6 +287,7 @@ CONTAINS
     INTEGER :: i1, ik, ispin, nblk, nspin
     LOGICAL :: have_full
 
+  CALL tm_start(TM_ACE_K_APPLY)   ! timing
     hx = (0.0_dp, 0.0_dp)
     ehfx = 0.0_dp
     CALL ace_k_gather(c_full, have_full)
@@ -307,6 +311,7 @@ CONTAINS
       DEALLOCATE(kace)
     END DO
     IF (have_full) DEALLOCATE(c_full)
+  CALL tm_stop(TM_ACE_K_APPLY)   ! timing
   END SUBROUTINE ace_k_apply
 
   !==========================================================================

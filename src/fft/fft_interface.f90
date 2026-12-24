@@ -29,6 +29,7 @@
 ! ideas (MIT License).  The contract above is the AMDKIIT interface.
 ! -----------------------------------------------------------------------------
 MODULE fft_interface
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
 
   ! PHASE5-FFT: small cache of FFTW plans keyed by (n,m,lda*,transpose,sign).
   INTEGER, PARAMETER, PRIVATE :: fft_plan_cache_max = 48
@@ -95,6 +96,7 @@ END SUBROUTINE fft_backward
       INTEGER :: xscatter_fft_s(max_nhrays*ncpu)
       INTEGER :: xscatter_local(max_nhrays,2,ncpu) 
      
+  CALL tm_start(TM_FFT)   ! timing
       f_scale=HUGE(0)
       qr1=nrlead_l(1) !KR1
       qr1s=nrlead(1) !KR1S
@@ -232,6 +234,7 @@ END SUBROUTINE fft_backward
   deallocate(work1_fft)
   deallocate(work2_fft)
 
+  CALL tm_stop(TM_FFT)   ! timing
   END SUBROUTINE do_fft
   SUBROUTINE putz(a,b,krmin,krmax,kr,m)
   USE kinds
@@ -714,7 +717,9 @@ END SUBROUTINE matmov
 
     INTEGER   BLKLEN,ISUB1
 !..All to all communication
+  CALL tm_start(TM_FFT_COMM)   ! timing
     CALL MPI_trans(XF,YF,LDA)
+  CALL tm_stop(TM_FFT_COMM)   ! timing
   END SUBROUTINE FFT_COMM
 
 

@@ -1,4 +1,5 @@
 MODULE do_opt
+  USE timers   ! timing report (tm_start/tm_stop/tm_lap); no effect on results
 contains
 
 ! Phase 5: branch to Davidson SCF without editing the wfn_opt body.
@@ -31,7 +32,10 @@ subroutine optimize
   USE max_parameter_pp
   USE constants
   USE parallel_env, ONLY: IONODE
-  USE run_control, ONLY: TASK_OPTION, wf_opt, geo_opt, dav
+  USE run_control, ONLY: TASK_OPTION, wf_opt, geo_opt, dav, write_restart
+  USE cell_types, ONLY: gamma_point
+  USE restart_k, ONLY: restart_write_wf_k
+  USE restart_write_mod, ONLY: restart_write_wfopt_coeff
   USE electronic_state, ONLY: use_ace, status_ace
   !USE ace_module, ONLY: use_ace, status_ace
   implicit NONE
@@ -55,6 +59,14 @@ subroutine optimize
     if(use_ace) status_ace = .true.
 
   CALL electronic_step(0)
+  ! The conjugate-gradient minimizers write their own restart.
+  IF (write_restart .AND. dav%solver == 'davidson') THEN
+    IF (gamma_point) THEN
+      CALL restart_write_wfopt_coeff
+    ELSE
+      CALL restart_write_wf_k
+    END IF
+  END IF
 
   else
     IF(IONODE)WRITE(*,"(A25)") "Wavefunction Optimization"
@@ -91,7 +103,7 @@ subroutine wfn_opt(geo_step)
   USE parallel_env, ONLY: debug, icpu, IONODE, n_cp_grps, cp_inter_grp, global_icpu, cp_grp_id, &
        cp_me, ncpu
   USE run_control, ONLY: wf_opt, gopt, tfor, TASK_OPTION, write_restart, restart_freq, &
-       restart_maxruntime, program_start_time, CONVWF, print_density, davidson_fixed_pot_test
+       CONVWF, print_density, davidson_fixed_pot_test
   USE cell_types, ONLY: ngpw_l, mapgp, ngpw
   USE electronic_state, ONLY: dorb, NSTATE, orb, occ, use_ace, status_ace, switch_ace, gmax, &
        etotal, dir_prev, open_shell, ace_refresh_every
@@ -120,7 +132,6 @@ subroutine wfn_opt(geo_step)
   implicit NONE
   INTEGER :: i
   REAL(KIND=DP)::etotal_prev,w_start,w_end,detot
-  REAL(KIND=DP)::elapsed_walltime
   integer,intent(in)::geo_step
   ! ace_conv_phase: 0 = normal, 1 = next step rebuilds after convergence,
   ! 2 = converging again on that fresh projector. Unused when ACE_REFRESH = 0.
@@ -128,6 +139,7 @@ subroutine wfn_opt(geo_step)
   INTEGER :: ace_pcg_step
   LOGICAL :: ace_postconv_rebuild
   LOGICAL :: ace_rebuild_step
+  CALL tm_start(TM_WFN_OPT)   ! timing
   etotal_prev=0.0d0
   ace_conv_phase = 0
   ace_pcg_step = 0
@@ -249,6 +261,7 @@ subroutine wfn_opt(geo_step)
 
   !DEALLOCATE(V_POT,beta_g,beta_psi)
   CALL cpu_time(w_end)
+  CALL tm_lap(TM_WFN_OPT, I)   ! timing trace (level 3)
 
   !//===========================================================
   !//  RESTART: walltime trigger — MPI-synchronized so every
@@ -256,16 +269,9 @@ subroutine wfn_opt(geo_step)
   !//  per-rank checks would desync ranks and hang the next
   !//  collective call).
   !//===========================================================
-  IF (TASK_OPTION.EQ.'WAVEFUNCTION_OPTIMIZATION') THEN
-    IF (write_restart .AND. restart_maxruntime>0.0d0) THEN
-      elapsed_walltime = w_end - program_start_time
-      CALL MPI_GlobMaxR2s(elapsed_walltime)
-      IF (elapsed_walltime > restart_maxruntime) THEN
-        IF (IONODE .AND. debug) WRITE(*,*) "DEBUG: RESTART TRIGGER (MAXRUNTIME) at SCF step I=", I, &
-             " elapsed=",elapsed_walltime," sec > limit=",restart_maxruntime," sec"
-        GOTO 101
-      ENDIF
-    ENDIF
+  !//  An MD step is always finished: molecular_dynamics checks between steps.
+  IF (TASK_OPTION /= 'MOLECULAR_DYNAMICS') THEN
+    IF (maxruntime_reached(I)) GOTO 101
   ENDIF
   !//===========================================================
 
@@ -318,6 +324,7 @@ subroutine wfn_opt(geo_step)
   else if(ionode.and.open_shell.and.print_density) then
     write(6,*)"Run serial for rho_spin.cube !! "
   endif
+  CALL tm_stop(TM_WFN_OPT)   ! timing
   return
 end subroutine wfN_opt
 subroutine geom_opt
@@ -361,13 +368,17 @@ subroutine geom_opt
         write(90,*)x0
         write(91,*)g0
         CALL PRINT_COORDINATE(ATCO,-force,NA_max,sp_t,atom_t,etotal,iopt)
+        CALL tm_start(TM_GEO_UPDATE)   ! timing
         CALL GEOOPT_bfgs(iopt,x0,g0,HESS_IN,3*atom_t,energyold,CONVGEO)
         CALL cpu_time(g_end)
         IF(IONODE)write(6,"(A)")repeat("*", 93)
         IF(IONODE)write(6,*)"GEOMETRY UPDATE:"!,etotal,energyold
         IF(IONODE)write(6,'(I5,3X,F16.6,6X,F16.6,12X,E16.6,8X,F10.1)')iopt,etotal,abs(energyold-etotal),GNMAX,(g_end-g_start)*1000
         IF(IONODE)write(6,"(A)")repeat("*", 93)
-        IF(CONVGEO)EXIT opt_loop
+        IF(CONVGEO) THEN
+          CALL tm_stop(TM_GEO_UPDATE)   ! timing
+          EXIT opt_loop
+        END IF
         CALL convert1dto3d(x0,3*atom_t,ATCO,3,NA_max,sp_t)
         !CALL PRINT_COORDINATE(ATCO,NA_max,sp_t,atom_t,etotal,iopt)
         CALL exp_igrxfactor
@@ -383,6 +394,7 @@ subroutine geom_opt
      ! IF(iopt==1)energyold=etotal
       !IF(IONODE)write(6,'(I5,3X,F16.6,6X,F16.6,12X,E16.6,8X,F10.1)')iopt,etotal,abs(energyold-etotal),GNMAX,(g_end-g_start)*1000
       !IF(IONODE)write(6,"(A)")repeat("*", 93)
+      CALL tm_stop(TM_GEO_UPDATE)   ! timing
       energyold=etotal
    END DO opt_loop
    deallocate(hess_in)
@@ -444,6 +456,7 @@ subroutine geom_opt_lbfgs
   20  CONTINUE
         CALL cpu_time(g_start)
         CALL electronic_step(iopt)
+        IF (maxruntime_stop) GO TO 50   ! SCF not finished, no forces
         CALL MPI_GlobSumR2(force,3*NA_MAX*sp_t)
         CALL convert3dto1d(ATCO,3,NA_max,sp_t,x0,3*atom_t)
         force=-force
@@ -497,8 +510,12 @@ subroutine geom_opt_lbfgs
             GO TO 50
           ENDIF
         ENDIF
+        CALL tm_start(TM_GEO_UPDATE)   ! timing
         CALL LBFGS(3*atom_t,M,X0,etotal,G0,DIAGCO,DIAG,IPRINT,geo_opt%g_cutoff,XTOL,W,IFLAG,i_opt)
-        IF(IFLAG.LE.0) GO TO 50
+        IF(IFLAG.LE.0) THEN
+          CALL tm_stop(TM_GEO_UPDATE)   ! timing
+          GO TO 50
+        END IF
         CALL cpu_time(g_end)
         CALL convert1dto3d(x0,3*atom_t,ATCO,3,NA_max,sp_t)
         DEALLOCATE(eigr,eigrxrhos,eigrxvps,eigr_pw)
@@ -510,6 +527,7 @@ subroutine geom_opt_lbfgs
         END IF
         energyold=etotal
         deallocate(force)
+        CALL tm_stop(TM_GEO_UPDATE)   ! timing
         IF(iopt.GT.geo_opt%max_step) GO TO 50
       GO TO 20
   50  CONTINUE

@@ -18,6 +18,7 @@
 ! Spec sections: 5.6, 5.12.
 ! -----------------------------------------------------------------------------
 MODULE total_energy_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -120,6 +121,7 @@ CONTAINS
     COMPLEX(dp) :: el
     COMPLEX(dp), ALLOCATABLE :: proj(:, :, :)
 
+  CALL tm_start(TM_PP_ENERGY_K)   ! timing
     IF (g0_stat) THEN
       el = 0.5_dp * eigrxvps(1) * CONJG(rho_g(1, 1))
       ig_s = 2
@@ -191,6 +193,7 @@ CONTAINS
     END DO
     IF (n_cp_grps > 1) CALL MPI_GlobSumR2s(enl, cp_inter_grp)
     DEALLOCATE(proj)
+  CALL tm_stop(TM_PP_ENERGY_K)   ! timing
   END SUBROUTINE pp_energy_k
 
   !==========================================================================
@@ -216,6 +219,7 @@ CONTAINS
     INTEGER :: ik, n, m
     REAL(dp) :: ekin
 
+  CALL tm_start(TM_E_KE_K)   ! timing
     eke = 0.0_dp
     DO ik = 1, nkpt
       IF (n_cp_grps > 1) THEN
@@ -232,6 +236,7 @@ CONTAINS
     eke = 0.5_dp * twopibya2 * eke
     CALL MPI_GlobSumR2s(eke)
     IF (n_cp_grps > 1) CALL MPI_GlobSumR2s(eke, cp_inter_grp)
+  CALL tm_stop(TM_E_KE_K)   ! timing
   END SUBROUTINE e_ke_k
 
   !==========================================================================
@@ -257,6 +262,7 @@ CONTAINS
     USE total_energy, ONLY: e_hartree, e_sr, e_xc
     IMPLICIT NONE
 
+  CALL tm_start(TM_E_TOTAL_K)   ! timing
     CALL e_hartree
     CALL e_sr
     estat = (REAL(eh, dp) * cell_volume) + esr - REAL(eself, dp)
@@ -275,6 +281,7 @@ CONTAINS
       WRITE(*, '(1A,A30,A2,T38,F15.10,A5)') '#', 'EXCHANGE CORRELATION ENERGY', &
            '=', exc - ehfx, 'A.U.'
     END IF
+  CALL tm_stop(TM_E_TOTAL_K)   ! timing
   END SUBROUTINE e_total_k
 
 END MODULE total_energy_k

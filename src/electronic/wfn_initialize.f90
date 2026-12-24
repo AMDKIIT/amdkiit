@@ -3,6 +3,7 @@
 ! Atomic-orbital initial guess and orbital distribution follow CPMD.
 ! -----------------------------------------------------------------------------
 MODULE wfn_initialize
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
 
   CONTAINS
   SUBROUTINE wfn_initialize_orb
@@ -450,6 +451,7 @@ END SUBROUTINE vpsi
       COMPLEX*16 CP(NGPW_L,*)
       INTEGER    ISUB
       IF(NSTATE.LE.0) RETURN
+  CALL tm_start(TM_ORTHO)   ! timing
       !===========================================================
             IF(open_shell.AND.nspin_den.EQ.2)THEN
 !alpha electron. Skip an empty block: this BLAS rejects N = 0.
@@ -495,7 +497,9 @@ END SUBROUTINE vpsi
       !IF(NGPW_L.GT.0)CALL DTRMM('R','U','N','N',2*NGPW_L,NSTATE,1.D0,SMAT,NSTATE,CP,2*NGPW_L)
       !IF(g0_stat) CALL clean_g0_imag(CP,NSTATE,NGPW_L)!todo
       IF (ALLOCATED(SMAT)) DEALLOCATE(SMAT)
+  CALL tm_stop(TM_ORTHO)   ! timing
       RETURN
+  CALL tm_stop(TM_ORTHO)   ! timing
       END
 
 

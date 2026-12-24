@@ -5,6 +5,7 @@ CONTAINS
   USE mympi
   USE parallel_env, ONLY: ionode
   USE run_control, ONLY: program_start_time
+  USE timers, ONLY: timers_init, tm_start, tm_wtime, TM_TOTAL, TM_INIT
   IMPLICIT NONE
   INTEGER :: values(8)
   REAL(KIND=dp),INTENT(INOUT):: start
@@ -14,9 +15,11 @@ CONTAINS
 
 
   CALL mpi_init
-  CALL cpu_time(start)
-  program_start_time = start          ! NEW — same value as local t_start,
-                                       ! but stashed globally so wfn_opt can see it
+  CALL timers_init()
+  start = tm_wtime()                  ! wall clock, for the elapsed time in closing_env
+  program_start_time = start          ! read by the MAXRUNTIME check
+  CALL tm_start(TM_TOTAL)
+  CALL tm_start(TM_INIT)
   CALL date_and_time(values=values)
   IF(ionode)CALL print_logo_amdkiit
   ! Format date and time string
@@ -32,6 +35,7 @@ CONTAINS
   SUBROUTINE closing_env(start)
   USE kinds
   USE mympi
+  USE timers, ONLY: tm_wtime
   USE parallel_env, ONLY: ionode
 
   IMPLICIT NONE
@@ -49,7 +53,7 @@ CONTAINS
   IF(ionode)write(6,"(5A)")repeat(" ",1),"Program ended at ",trim(date_str),", Time : ",trim(time_str)
   CALL mpi_final
 
-  CALL cpu_time(finish)
+  finish = tm_wtime()
   IF(IONODE) write(*,*) "Elapsed Time = ",(finish-start)/60,"min"
 END SUBROUTINE closing_env
 

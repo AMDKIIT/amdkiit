@@ -13,6 +13,7 @@
 ! Spec sections: 5.4, 5.6, 5.10.
 ! -----------------------------------------------------------------------------
 MODULE nuclear_grad_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -55,6 +56,7 @@ CONTAINS
     COMPLEX(dp) :: factor
     COMPLEX(dp), ALLOCATABLE :: beta(:, :), dbeta(:, :), block(:, :)
 
+  CALL tm_start(TM_K_DPROJECT)   ! timing
     IF (l_upf) THEN
       nproj = upf_nghmax
     ELSE
@@ -65,6 +67,7 @@ CONTAINS
     nloc = ngk_l(ik)
     IF (nloc < 1 .OR. nvec < 1) THEN
       CALL MPI_GlobSumC2(dproj, SIZE(dproj))
+  CALL tm_stop(TM_K_DPROJECT)   ! timing
       RETURN
     END IF
     factor = (0.0_dp, -1.0_dp) * twopibya
@@ -103,6 +106,7 @@ CONTAINS
       isa0 = isa0 + nat
     END DO
     CALL MPI_GlobSumC2(dproj, SIZE(dproj))
+  CALL tm_stop(TM_K_DPROJECT)   ! timing
   END SUBROUTINE k_dproject
 
   !==========================================================================
@@ -139,6 +143,7 @@ CONTAINS
     REAL(dp), POINTER :: fadd(:, :, :)
     COMPLEX(dp), ALLOCATABLE :: proj(:, :, :), dproj(:, :, :, :)
 
+  CALL tm_start(TM_NL_FORCES_K)   ! timing
     IF (.NOT. ASSOCIATED(force)) THEN
       IF (ionode) WRITE(6, '(A)') 'nl_forces_k: force is not allocated; e_sr must run first'
       STOP
@@ -221,6 +226,7 @@ CONTAINS
       DEALLOCATE(fnl)
     END IF
     DEALLOCATE(proj, dproj)
+  CALL tm_stop(TM_NL_FORCES_K)   ! timing
   END SUBROUTINE nl_forces_k
 
   ! Finite difference of p at h = 1e-6 bohr against k_dproject. Runs only when

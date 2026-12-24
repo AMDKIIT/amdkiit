@@ -22,7 +22,7 @@ MODULE yamlread
     input_filename, md, mts_timestep_factor, PATHOFINPUT, print_density, read_restart, restart_freq, &
     restart_freq_sc, restart_maxruntime, restart_nfiles, restart_read_slot, task_option, units, &
     total_charge, use_mts, wf_opt, write_restart, wfn_extrapolation, kolafa_k, kolafa_on, &
-    bands, write_density
+    bands, write_density, timing_level, timing_file
   USE cell_types, ONLY: a_theta, cell_unit, cutoff, primitive_vec, symmetry_str, &
     use_user_mesh, user_mesh
   USE kpoint_types, ONLY: fold_to_bz, kpoints_present, kpt_from_list, kpt_mesh, &
@@ -33,6 +33,7 @@ MODULE yamlread
   USE ions_types, ONLY: atom_t, l_local, lmax, ppfile, skip, sp_t, tkb
   USE xc_f03_lib_m 
   USE mympi, ONLY: mympi_abort
+  USE timers, ONLY: tm_set_level
   USE random, ONLY: set_random_seed
   USE kpath, ONLY: kpath_expand, kpath_label
   CLASS(type_node), POINTER :: root
@@ -1163,6 +1164,26 @@ ENDIF
       END IF
       use_user_mesh = .TRUE.
     END IF
+
+
+!//===========================================================================================
+!//  TIMING  (timing report; every key has a default)
+!//===========================================================================================
+    nullify(io_err)
+    dict => root%get_dictionary('TIMING', required=.FALSE., error=io_err)
+    IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+    IF (associated(dict)) THEN
+      timing_level = dict%get_integer('LEVEL', 1, error=io_err)
+      IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+      IF (timing_level < 0 .OR. timing_level > 3) THEN
+        IF (ionode) WRITE(6, '(A)') 'TIMING: LEVEL must be 0, 1, 2 or 3'
+        STOP 1
+      END IF
+      timing_file = trim(dict%get_string('FILE', '', error=io_err))
+      IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+    END IF
+    CALL tm_set_level(timing_level)
+!//===========================================================================================
 
   END SELECT !!end 
 

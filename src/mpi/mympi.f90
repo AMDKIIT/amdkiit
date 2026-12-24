@@ -13,17 +13,21 @@ MODULE mympi
   USE mpi, ONLY: MPI_COMM_WORLD, MPI_SUCCESS, MPI_ERRORS_RETURN, &
                  MPI_MAX_ERROR_STRING, MPI_STATUS_SIZE, &
                  MPI_INTEGER, MPI_DOUBLE_PRECISION, MPI_DOUBLE_COMPLEX, MPI_BYTE, &
-                 MPI_SUM, MPI_MAX, &
+                 MPI_SUM, MPI_MAX, MPI_MIN, &
                  MPI_INIT, MPI_FINALIZE, MPI_ABORT, &
                  MPI_COMM_SIZE, MPI_COMM_RANK, MPI_COMM_SPLIT, MPI_COMM_SET_ERRHANDLER, &
                  MPI_ERROR_STRING, MPI_BARRIER, MPI_BCAST, MPI_ALLREDUCE, MPI_ALLGATHER, &
                  MPI_ALLTOALL, MPI_SEND, MPI_RECV, MPI_ISEND, MPI_WAIT
+  USE timers, ONLY: tm_start, tm_stop, TM_MPI_ALLREDUCE, TM_MPI_BCAST, TM_MPI_ALLTOALL, &
+                    TM_MPI_P2P, TM_MPI_ALLGATHER, TM_MPI_BARRIER
   IMPLICIT NONE
 
+  PRIVATE :: tm_start, tm_stop, TM_MPI_ALLREDUCE, TM_MPI_BCAST, TM_MPI_ALLTOALL, &
+             TM_MPI_P2P, TM_MPI_ALLGATHER, TM_MPI_BARRIER
   PRIVATE :: error_unit, MPI_COMM_WORLD, MPI_SUCCESS, MPI_ERRORS_RETURN, &
              MPI_MAX_ERROR_STRING, MPI_STATUS_SIZE, &
              MPI_INTEGER, MPI_DOUBLE_PRECISION, MPI_DOUBLE_COMPLEX, MPI_BYTE, &
-             MPI_SUM, MPI_MAX, &
+             MPI_SUM, MPI_MAX, MPI_MIN, &
              MPI_INIT, MPI_FINALIZE, MPI_ABORT, &
              MPI_COMM_SIZE, MPI_COMM_RANK, MPI_COMM_SPLIT, MPI_COMM_SET_ERRHANDLER, &
              MPI_ERROR_STRING, MPI_BARRIER, MPI_BCAST, MPI_ALLREDUCE, MPI_ALLGATHER, &
@@ -111,8 +115,10 @@ CONTAINS
 
   SUBROUTINE MPI_IBcast(myint,leng)
   INTEGER :: leng, myint(*), i_err
+  CALL tm_start(TM_MPI_BCAST)
   CALL MPI_BCAST(myint,leng,MPI_INTEGER,0,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_IBcast')
+  CALL tm_stop(TM_MPI_BCAST)
   END SUBROUTINE MPI_IBcast
 
 
@@ -123,8 +129,10 @@ CONTAINS
   REAL(kind=dp) :: myreal
   INTEGER :: leng, i_err,srce
   leng=1
+  CALL tm_start(TM_MPI_BCAST)
   CALL MPI_BCAST(myreal,leng,MPI_DOUBLE_PRECISION,srce-1,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_RBcasts')
+  CALL tm_stop(TM_MPI_BCAST)
   END SUBROUTINE MPI_RBcasts
 
 
@@ -134,8 +142,10 @@ CONTAINS
   use kinds
   REAL(kind=dp) :: myreal(*)
   INTEGER :: leng, i_err
+  CALL tm_start(TM_MPI_BCAST)
   CALL MPI_BCAST(myreal,leng,MPI_DOUBLE_PRECISION,0,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_RBcast')
+  CALL tm_stop(TM_MPI_BCAST)
   END SUBROUTINE MPI_RBcast
 
 
@@ -143,8 +153,10 @@ CONTAINS
 
   SUBROUTINE MPI_Sync_Procs
   INTEGER i_err
+  CALL tm_start(TM_MPI_BARRIER)
   CALL MPI_Barrier(active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_Sync_Procs')
+  CALL tm_stop(TM_MPI_BARRIER)
   END SUBROUTINE MPI_Sync_Procs
 
 
@@ -172,9 +184,11 @@ CONTAINS
   leng=1
   use_comm = active_comm
   IF (PRESENT(comm)) use_comm = comm
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myreal_in,myreal_out,leng,MPI_DOUBLE_PRECISION, &
                    MPI_MAX,use_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobMaxR2s')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
    myreal_in=myreal_out
   END SUBROUTINE MPI_GlobMaxR2s
   
@@ -187,9 +201,11 @@ CONTAINS
   INTEGER :: leng,i_err
   REAL(kind=dp), ALLOCATABLE :: myreal_out(:)
   ALLOCATE(myreal_out(leng))
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myreal_in,myreal_out,leng,MPI_DOUBLE_PRECISION, &
                    MPI_SUM,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumR2')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   myreal_in(1:leng)=myreal_out(1:leng)
   DEALLOCATE(myreal_out)
   END SUBROUTINE MPI_GlobSumR2
@@ -213,9 +229,11 @@ CONTAINS
   INTEGER :: i_err
   REAL(kind=dp), ALLOCATABLE :: myreal_out(:)
   ALLOCATE(myreal_out(leng))
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myreal_in, myreal_out, leng, MPI_DOUBLE_PRECISION, &
        MPI_SUM, comm, i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumR2On')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   myreal_in(1:leng) = myreal_out(1:leng)
   DEALLOCATE(myreal_out)
   END SUBROUTINE MPI_GlobSumR2On
@@ -226,9 +244,11 @@ CONTAINS
   USE kinds
   REAL(kind=dp) :: myreal_in(*), myreal_out(*)
   INTEGER :: leng,i_err
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myreal_in,myreal_out,leng,MPI_DOUBLE_PRECISION, &
                    MPI_SUM,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumR')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   END SUBROUTINE MPI_GlobSumR
 
 
@@ -237,8 +257,10 @@ CONTAINS
   SUBROUTINE MPI_GlobSumI(myint_in,myint_out,leng)
   INTEGER :: myint_in(*), myint_out(*)
   INTEGER :: leng,i_err
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myint_in,myint_out,leng,MPI_INTEGER,MPI_SUM,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumI')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   END SUBROUTINE MPI_GlobSumI
 
 
@@ -249,8 +271,10 @@ CONTAINS
   INTEGER :: leng,i_err
   INTEGER, ALLOCATABLE::  myint_out(:)
   ALLOCATE(myint_out(leng))
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myint_in,myint_out,leng,MPI_INTEGER,MPI_SUM,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumI2')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   myint_in(1:leng)=myint_out(1:leng)
   DEALLOCATE(myint_out)
   END SUBROUTINE MPI_GlobSumI2
@@ -263,8 +287,10 @@ CONTAINS
   INTEGER :: leng,i_err
   INTEGER ::  myint_out
   leng=1
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myint_in,myint_out,leng,MPI_INTEGER,MPI_SUM,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumI2s')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   myint_in=myint_out
   END SUBROUTINE MPI_GlobSumI2s
 
@@ -278,9 +304,11 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   leng=1
   use_comm = active_comm
   IF (PRESENT(comm)) use_comm = comm
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(myreal_in,myreal_out,leng,MPI_DOUBLE_PRECISION, &
                    MPI_SUM,use_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumR2s')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
    myreal_in=myreal_out
   END SUBROUTINE MPI_GlobSumR2s
 
@@ -294,8 +322,10 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   use_comm = active_comm
   IF (PRESENT(comm)) use_comm = comm
   ALLOCATE(mycmplx_out(leng))
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(mycmplx_in,mycmplx_out,leng,MPI_DOUBLE_COMPLEX,MPI_SUM,use_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumC2')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   mycmplx_in(1:leng)=mycmplx_out(1:leng)
   DEALLOCATE(mycmplx_out)
   END SUBROUTINE MPI_GlobSumC2
@@ -304,9 +334,11 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   SUBROUTINE MPI_GlobSumC(mycmplx_in,mycmplx_out,leng)
   COMPLEX*16 :: mycmplx_in(*), mycmplx_out(*)
   INTEGER :: leng,i_err
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(mycmplx_in,mycmplx_out,leng,MPI_DOUBLE_COMPLEX, &
                    MPI_SUM,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumC')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   END SUBROUTINE MPI_GlobSumC
 
 
@@ -316,9 +348,11 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   COMPLEX*16 :: mycmplx_in, mycmplx_out
   INTEGER :: leng,i_err
   leng=1
+  CALL tm_start(TM_MPI_ALLREDUCE)
   CALL MPI_Allreduce(mycmplx_in,mycmplx_out,leng,MPI_DOUBLE_COMPLEX, &
                    MPI_SUM,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_GlobSumC2s')
+  CALL tm_stop(TM_MPI_ALLREDUCE)
   mycmplx_in=mycmplx_out
   END SUBROUTINE MPI_GlobSumC2s
 
@@ -345,6 +379,7 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   iprecv=mod(whoami-ip+howmany,howmany)
 
   itype=1
+  CALL tm_start(TM_MPI_P2P)
   irequest=1
   CALL MPI_ISEND(msend,msglen,mpi_byte,ipsend,itype, &
                gid,irequest,ierr)
@@ -354,6 +389,7 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   CALL mpi_check(ierr, 'MPI_SHIFT (recv)')
   CALL MPI_WAIT(irequest,status,ierr)
   CALL mpi_check(ierr, 'MPI_SHIFT (wait)')
+  CALL tm_stop(TM_MPI_P2P)
   END SUBROUTINE MPI_Shift
 
 
@@ -363,8 +399,10 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   INTEGER :: myint_in(*)
   INTEGER :: leng,i_err
   INTEGER ::  myint_out(*)
+  CALL tm_start(TM_MPI_ALLGATHER)
   CALL MPI_AllGather(myint_in,leng,MPI_INTEGER,myint_out,leng,MPI_INTEGER,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_Concat')
+  CALL tm_stop(TM_MPI_ALLGATHER)
   END SUBROUTINE MPI_Concat
 
 
@@ -379,17 +417,21 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   INTEGER IERR,GID
 
   GID=active_comm
+  CALL tm_start(TM_MPI_ALLTOALL)
   CALL MPI_ALLTOALL(OUTMSG,LENG,MPI_DOUBLE_COMPLEX,&
                         INMSG,LENG,MPI_DOUBLE_COMPLEX,GID,IERR)
   CALL mpi_check(IERR, 'MPI_trans (alltoall)')
+  CALL tm_stop(TM_MPI_ALLTOALL)
   END SUBROUTINE MPI_trans
 
     SUBROUTINE MPI_SendC(sendbuf,leng,dest,tag)
   USE kinds
   COMPLEX(kind=dp) :: sendbuf(*)
   INTEGER :: leng,dest,tag,i_err
+  CALL tm_start(TM_MPI_P2P)
   CALL MPI_SEND(sendbuf,leng,MPI_DOUBLE_COMPLEX,dest-1,tag,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_SendC')
+  CALL tm_stop(TM_MPI_P2P)
   END SUBROUTINE MPI_SendC
 
 
@@ -400,15 +442,19 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   COMPLEX(kind=dp) :: recvbuf(*)
   INTEGER :: leng,src,tag,i_err
   INTEGER :: status(MPI_STATUS_SIZE)
+  CALL tm_start(TM_MPI_P2P)
   CALL MPI_RECV(recvbuf,leng,MPI_DOUBLE_COMPLEX,src-1,tag,active_comm,status,i_err)
   CALL mpi_check(i_err, 'MPI_RecvC')
+  CALL tm_stop(TM_MPI_P2P)
   END SUBROUTINE MPI_RecvC
 
   SUBROUTINE MPI_SendI(sendbuf,leng,dest,tag)
   INTEGER :: sendbuf(*)
   INTEGER :: leng,dest,tag,i_err
+  CALL tm_start(TM_MPI_P2P)
   CALL MPI_SEND(sendbuf,leng,MPI_INTEGER,dest-1,tag,active_comm,i_err)
   CALL mpi_check(i_err, 'MPI_SendI')
+  CALL tm_stop(TM_MPI_P2P)
   END SUBROUTINE MPI_SendI
 
 
@@ -418,10 +464,41 @@ SUBROUTINE MPI_GlobSumR2s(myreal_in, comm)
   INTEGER :: recvbuf(*)
   INTEGER :: leng,src,tag,i_err
   INTEGER :: status(MPI_STATUS_SIZE)
+  CALL tm_start(TM_MPI_P2P)
   CALL MPI_RECV(recvbuf,leng,MPI_INTEGER,src-1,tag,active_comm,status,i_err)
   CALL mpi_check(i_err, 'MPI_RecvI')
+  CALL tm_stop(TM_MPI_P2P)
   END SUBROUTINE MPI_RecvI
 
+
+
+
+  !==========================================================================
+  ! MPI_WorldStatsR
+  !--------------------------------------------------------------------------
+  ! Purpose: element-wise minimum, maximum and sum of a real array over ALL
+  !   ranks of MPI_COMM_WORLD (not the CP group). Used by the timing report.
+  ! Equation: xmin(i) = min_r x_r(i), xmax(i) = max_r x_r(i), xsum(i) = sum_r x_r(i).
+  ! Arguments:
+  !   x(n)     intent(in)   values of this rank
+  !   n        intent(in)   number of values
+  !   xmin(n), xmax(n), xsum(n)  intent(out)  results, identical on every rank
+  ! Parallelisation: three MPI_Allreduce calls on MPI_COMM_WORLD. Not timed
+  !   by the timers, so the report does not change what it measures.
+  !==========================================================================
+  SUBROUTINE MPI_WorldStatsR(x, n, xmin, xmax, xsum)
+  USE kinds
+  INTEGER, INTENT(IN) :: n
+  REAL(kind=dp), INTENT(IN) :: x(n)
+  REAL(kind=dp), INTENT(OUT) :: xmin(n), xmax(n), xsum(n)
+  INTEGER :: i_err
+  CALL MPI_Allreduce(x, xmin, n, MPI_DOUBLE_PRECISION, MPI_MIN, MPI_COMM_WORLD, i_err)
+  CALL mpi_check(i_err, 'MPI_WorldStatsR (min)')
+  CALL MPI_Allreduce(x, xmax, n, MPI_DOUBLE_PRECISION, MPI_MAX, MPI_COMM_WORLD, i_err)
+  CALL mpi_check(i_err, 'MPI_WorldStatsR (max)')
+  CALL MPI_Allreduce(x, xsum, n, MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, i_err)
+  CALL mpi_check(i_err, 'MPI_WorldStatsR (sum)')
+  END SUBROUTINE MPI_WorldStatsR
 
 
 

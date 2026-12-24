@@ -16,6 +16,7 @@
 ! Spec sections: D5, 5.5, 5.6, 5.8, 5.9, 5.10, 5.11 e, section 8 K3.
 ! -----------------------------------------------------------------------------
 MODULE scf_davidson_k_mod
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -119,6 +120,7 @@ CONTAINS
     USE hfx_k, ONLY: e_hfx_k
     USE ace_k, ONLY: ace_k_build
     USE density_mix, ONLY: density_mix_reset, density_mix_step
+    USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop
     USE constants, ONLY: fourpi
     IMPLICIT NONE
     INTEGER, INTENT(IN) :: geo_step
@@ -130,7 +132,8 @@ CONTAINS
     COMPLEX(dp), ALLOCATABLE :: rho_in(:), rho_out_g(:), hx(:, :, :)
     LOGICAL :: first_retry, redo, hybrid_run
 
-    CALL CPU_TIME(t0)
+  CALL tm_start(TM_SCF_DAV_K)   ! timing
+    t0 = tm_wtime()
     hybrid_run = hfx_scale > 0.0_dp
     IF (n_cp_grps /= 1) THEN
       IF (ionode) WRITE(6, '(A)') 'scf_davidson_k: MPI_GROUPS > 1 with k points is phase K8'
@@ -172,6 +175,9 @@ CONTAINS
     eps = 0.0_dp
 
     IF (read_restart) THEN
+      ! Continue from the density of the orbitals in the file, as at Gamma.
+      CALL eval_density_k
+      CALL rhor2g
       ethr = 1.0e-6_dp
     ELSE
       ethr = dav%diago_thr_init
@@ -275,10 +281,11 @@ CONTAINS
       END DO
 
       e_prev = etotal
-      IF (dE_est < dav%scf_tol) THEN
-        scf_converged = .TRUE.
-        EXIT
-      END IF
+      scf_converged = dE_est < dav%scf_tol
+      ! Checked before leaving a converged SCF, so that a geometry optimization
+      ! with short SCF cycles stops too.
+      IF (maxruntime_reached(scf)) EXIT
+      IF (scf_converged) EXIT
 
       ethr = MAX(MIN(ethr, 0.1_dp * dE_est / REAL(nel, dp)), ethr_min)
       CALL density_mix_step(rho_in, rho_out_g)
@@ -293,7 +300,8 @@ CONTAINS
     CALL cal_vpot_ex
     ! One more diagonalization from the converged density. xi is built from
     ! the orbitals that enter it, so K_ACE matches H_x on those columns.
-    IF (hybrid_run) THEN
+    ! After MAXRUNTIME there is no time for it: E_x stays that of the last step.
+    IF (hybrid_run .AND. .NOT. maxruntime_stop) THEN
       CALL e_hfx_k(hx)
       CALL ace_k_build(hx, nocc)
       IF (g0_stat) THEN
@@ -329,14 +337,14 @@ CONTAINS
     CALL pp_energy_k
     CALL e_total_k
     ! e_total_k calls e_sr and zeroes force. The force pieces follow that call.
-    IF (TASK_OPTION == 'GEOMETRY_OPTIMIZATION') THEN
+    IF (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .AND. .NOT. maxruntime_stop) THEN
       tfor = .TRUE.
       CALL e_sr
       CALL local_pp_forces
       CALL nl_forces_k
     END IF
 
-    CALL CPU_TIME(t1)
+    t1 = tm_wtime()
     wall = t1 - t0
     IF (ionode) THEN
       WRITE(6, '(A)') '---- Davidson SCF summary ----'
@@ -370,6 +378,7 @@ CONTAINS
     DEALLOCATE(kin, h_diag, eps, rho_in, rho_out_g)
     IF (ALLOCATED(hx)) DEALLOCATE(hx)
 
+  CALL tm_stop(TM_SCF_DAV_K)   ! timing
   CONTAINS
 
     ! Same residual as scf_davidson: Omega * sum_{half, G/=0} 4*pi |drho|^2 / |G|^2.
