@@ -9,7 +9,8 @@ USE mympi
 USE max_parameter_pp
 USE constants
 USE parallel_env, ONLY: debug, ionode
-USE run_control, ONLY: temperature, md, maxmd, time_step_fs, time_step, use_mts, mts_timestep_factor, dav
+USE run_control, ONLY: temperature, md, maxmd, time_step_fs, time_step, use_mts, mts_timestep_factor, dav, &
+     write_restart
 USE scf_davidson_md_mod, ONLY: scf_davidson_md
 USE electronic_state, ONLY: use_ace, status_ace, hfx_scale, etotal, orb
 USE ions_types, ONLY: atco, ndof, atom_t, atvel, na_max, sp_t, atke, v1_sinr, v2_sinr, temp_inst, &
@@ -22,7 +23,8 @@ USE md_tools
 USE do_opt
 USE cell_types, ONLY: gamma_point
 USE wfn_opt_k_mod, ONLY: wfn_opt_k
-USE restart_k, ONLY: k_restart_ortho
+USE restart_k, ONLY: k_restart_ortho, restart_write_wf_k
+USE restart_write_mod, ONLY: maxruntime_reached, restart_write_wfopt_coeff
 USE update_sinr
 USE update_velver
 USE mts_respa_module, ONLY: set_mts_level
@@ -183,6 +185,9 @@ ENDIF
 
      DO loopimd=minmd,maxmd
 
+     ! Between two steps, so that the trajectory files end with a complete step.
+     IF (maxruntime_reached(imd)) EXIT
+
      CALL cpu_time(tcpu0)
      CALL tm_start(TM_MD_STEP)   ! timing
 
@@ -308,6 +313,15 @@ ENDIF
      CALL tm_stop(TM_MD_STEP)   ! timing
      CALL tm_lap(TM_MD_STEP, imd)   ! timing trace (level 3)
    ENDDO !MD_LOOP
+
+   ! Orbitals of the last step, at the end of the run or after MAXRUNTIME.
+   IF (write_restart) THEN
+     IF (gamma_point) THEN
+       CALL restart_write_wfopt_coeff
+     ELSE
+       CALL restart_write_wf_k
+     END IF
+   END IF
 
    CALL wfn_extrapolate_free()
    DEALLOCATE(atvel,force,atco)

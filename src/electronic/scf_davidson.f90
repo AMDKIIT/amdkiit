@@ -47,6 +47,7 @@ CONTAINS
     USE nuclear_grad, ONLY: local_pp_forces, NLFOR, UPF_NLFOR
     USE davidson_solver, ONLY: davidson_solve_gamma, dav_timer_reset, dav_timer_report
     USE density_mix, ONLY: density_mix_reset, density_mix_step
+    USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop
     USE constants, ONLY: fourpi
     IMPLICIT NONE
     INTEGER, INTENT(IN) :: geo_step
@@ -166,10 +167,11 @@ CONTAINS
       END DO
 
       e_prev = etotal
-      IF (dE_est < dav%scf_tol) THEN
-        scf_converged = .TRUE.
-        EXIT
-      END IF
+      scf_converged = dE_est < dav%scf_tol
+      ! Checked before leaving a converged SCF, so that a geometry optimization
+      ! with short SCF cycles stops too.
+      IF (maxruntime_reached(scf)) EXIT
+      IF (scf_converged) EXIT
 
       ethr = MAX(MIN(ethr, 0.1_dp * dE_est / REAL(nel, dp)), ethr_min)
       CALL density_mix_step(rho_in, rho_out_g)
@@ -187,7 +189,7 @@ CONTAINS
     CALL pp_energy
     CALL e_total
 
-    do_forces = (TASK_OPTION == 'GEOMETRY_OPTIMIZATION')
+    do_forces = (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .AND. .NOT. maxruntime_stop)
     IF (do_forces) THEN
       tfor = .TRUE.
       CALL e_sr

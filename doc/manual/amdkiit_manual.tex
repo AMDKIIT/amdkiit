@@ -1371,8 +1371,10 @@ $\Gamma$ and $k$-point restart files are not interchangeable.
 \end{keyword}
 
 \begin{keyword}{RS-STORE}{STORE}{integer}{0}{\Avail}
-Write a restart every \texttt{STORE} steps (geometry or MD steps). \texttt{0}:
-only at the end of the run.
+Write a restart every \texttt{STORE} steps: iterations of the conjugate-gradient
+wavefunction optimization, or steps of the geometry optimization. \texttt{0}:
+only at the end of the run. The Davidson wavefunction optimization and MD write
+the restart only at the end.
 \end{keyword}
 
 \begin{keyword}{RS-STORESC}{STORE\_SC}{integer}{0}{\Avail}
@@ -1388,8 +1390,27 @@ Which slot to read with \texttt{READ: true}.
 \end{keyword}
 
 \begin{keyword}{RS-MAXRT}{MAXRUNTIME}{string \texttt{"HH:MM:SS"}}{\texttt{"00:00:00"} (off)}{\Avail}
-Wall time after which a restart is written, so that a batch job can save its
-state before it is killed. Set it somewhat below the job's time limit.
+Wall time, counted from the start of the program, after which the run saves its
+state and stops, so that a batch job can end before it is killed. It works for
+every \texttt{TASK} and needs \texttt{WRITE: true}, except for \texttt{BANDS}:
+\begin{itemize}
+  \item Wavefunction optimization: stops after the current iteration and writes
+        the orbitals. With $k$ points and the conjugate-gradient minimizer the
+        band energies are not computed.
+  \item Geometry optimization: stops after the current electronic iteration,
+        also inside an SCF cycle, and writes the coordinates and the orbitals.
+        L-BFGS starts with a new Hessian after the restart.
+  \item MD: finishes the current MD step and writes the orbitals. The last
+        coordinates and velocities are in \texttt{MD\_TRAJECTORY.xyz}. To go on
+        from there, copy the last coordinates to the coordinate file; the
+        velocities are initialized again (see \kwref{RS-READ}{READ}).
+  \item \texttt{BANDS}: finishes the $k$ points in progress and writes the
+        eigenvalues of the completed ones, the first ones of the list, to
+        \texttt{EIGENVALUES.dat} (and \texttt{bands.dat}). The gap, DOS and PDOS
+        need all $k$ points and are not computed. There is no restart file.
+\end{itemize}
+Set the limit below the time limit of the job by more than one iteration (MD: one
+step; \texttt{BANDS}: one $k$ point) plus the time to write the restart.
 \end{keyword}
 
 %% ---------------------------------------------------------------------

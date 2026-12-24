@@ -120,6 +120,7 @@ CONTAINS
     USE hfx_k, ONLY: e_hfx_k
     USE ace_k, ONLY: ace_k_build
     USE density_mix, ONLY: density_mix_reset, density_mix_step
+    USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop
     USE constants, ONLY: fourpi
     IMPLICIT NONE
     INTEGER, INTENT(IN) :: geo_step
@@ -174,6 +175,9 @@ CONTAINS
     eps = 0.0_dp
 
     IF (read_restart) THEN
+      ! Continue from the density of the orbitals in the file, as at Gamma.
+      CALL eval_density_k
+      CALL rhor2g
       ethr = 1.0e-6_dp
     ELSE
       ethr = dav%diago_thr_init
@@ -277,10 +281,11 @@ CONTAINS
       END DO
 
       e_prev = etotal
-      IF (dE_est < dav%scf_tol) THEN
-        scf_converged = .TRUE.
-        EXIT
-      END IF
+      scf_converged = dE_est < dav%scf_tol
+      ! Checked before leaving a converged SCF, so that a geometry optimization
+      ! with short SCF cycles stops too.
+      IF (maxruntime_reached(scf)) EXIT
+      IF (scf_converged) EXIT
 
       ethr = MAX(MIN(ethr, 0.1_dp * dE_est / REAL(nel, dp)), ethr_min)
       CALL density_mix_step(rho_in, rho_out_g)
@@ -295,7 +300,8 @@ CONTAINS
     CALL cal_vpot_ex
     ! One more diagonalization from the converged density. xi is built from
     ! the orbitals that enter it, so K_ACE matches H_x on those columns.
-    IF (hybrid_run) THEN
+    ! After MAXRUNTIME there is no time for it: E_x stays that of the last step.
+    IF (hybrid_run .AND. .NOT. maxruntime_stop) THEN
       CALL e_hfx_k(hx)
       CALL ace_k_build(hx, nocc)
       IF (g0_stat) THEN
@@ -331,7 +337,7 @@ CONTAINS
     CALL pp_energy_k
     CALL e_total_k
     ! e_total_k calls e_sr and zeroes force. The force pieces follow that call.
-    IF (TASK_OPTION == 'GEOMETRY_OPTIMIZATION') THEN
+    IF (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .AND. .NOT. maxruntime_stop) THEN
       tfor = .TRUE.
       CALL e_sr
       CALL local_pp_forces

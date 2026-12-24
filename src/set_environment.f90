@@ -15,9 +15,9 @@ CONTAINS
 
 
   CALL mpi_init
-  CALL cpu_time(program_start_time)   ! CPU time; read by the MAXRUNTIME check in wfn_opt
   CALL timers_init()
   start = tm_wtime()                  ! wall clock, for the elapsed time in closing_env
+  program_start_time = start          ! read by the MAXRUNTIME check
   CALL tm_start(TM_TOTAL)
   CALL tm_start(TM_INIT)
   CALL date_and_time(values=values)

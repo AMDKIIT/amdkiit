@@ -4,7 +4,43 @@ MODULE restart_write_mod
   ! rank 0 (cp_ionode) is the gather/scatter root and reads restart files.
   ! Only IONODE (world rank 0) writes files or prints.
   LOGICAL, SAVE :: mapgp_gathered_flag = .FALSE.   ! NEW: makes gather idempotent
+  ! Set by maxruntime_reached, the same on every rank: the run must end now.
+  LOGICAL, SAVE :: maxruntime_stop = .FALSE.
   CONTAINS
+
+  !==========================================================================
+  ! maxruntime_reached
+  !--------------------------------------------------------------------------
+  ! Purpose: true when the run is longer than RESTART: MAXRUNTIME (wall clock).
+  !   The caller then leaves its loop; the task writes the restart and ends.
+  !   The result is kept in maxruntime_stop for the outer loops.
+  ! Arguments: step (in) iteration, MD step or k point, for the message.
+  ! Parallelisation: collective. The longest time over all ranks of all CP
+  !   groups decides, so every rank stops at the same iteration. Always false,
+  !   without communication, if MAXRUNTIME is off, or if WRITE is off (TASK:
+  !   BANDS has no restart file and does not need WRITE).
+  !==========================================================================
+  FUNCTION maxruntime_reached(step) RESULT(reached)
+  USE kinds, ONLY: dp
+  USE parallel_env, ONLY: cp_inter_grp, ionode, n_cp_grps
+  USE run_control, ONLY: program_start_time, restart_maxruntime, TASK_OPTION, write_restart
+  USE mympi, ONLY: MPI_GlobMaxR2s
+  IMPLICIT NONE
+  INTEGER, INTENT(IN) :: step
+  LOGICAL :: reached
+  REAL(KIND=dp) :: elapsed
+
+  reached = maxruntime_stop
+  IF (reached .OR. restart_maxruntime <= 0.0_dp) RETURN
+  IF (.NOT. write_restart .AND. TASK_OPTION /= 'BANDS') RETURN
+  elapsed = tm_wtime() - program_start_time
+  CALL MPI_GlobMaxR2s(elapsed)
+  IF (n_cp_grps > 1) CALL MPI_GlobMaxR2s(elapsed, cp_inter_grp)
+  reached = elapsed > restart_maxruntime
+  maxruntime_stop = reached
+  IF (reached .AND. ionode) WRITE(6,'(A,I0,A,F0.1,A,F0.1,A)') 'MAXRUNTIME reached at step ', step, &
+       ': ', elapsed, ' s of wall time, limit ', restart_maxruntime, ' s. The run stops here.'
+  END FUNCTION maxruntime_reached
 
   SUBROUTINE restart_write_wfopt_coeff
   USE kinds

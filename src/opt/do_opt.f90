@@ -32,7 +32,10 @@ subroutine optimize
   USE max_parameter_pp
   USE constants
   USE parallel_env, ONLY: IONODE
-  USE run_control, ONLY: TASK_OPTION, wf_opt, geo_opt, dav
+  USE run_control, ONLY: TASK_OPTION, wf_opt, geo_opt, dav, write_restart
+  USE cell_types, ONLY: gamma_point
+  USE restart_k, ONLY: restart_write_wf_k
+  USE restart_write_mod, ONLY: restart_write_wfopt_coeff
   USE electronic_state, ONLY: use_ace, status_ace
   !USE ace_module, ONLY: use_ace, status_ace
   implicit NONE
@@ -56,6 +59,14 @@ subroutine optimize
     if(use_ace) status_ace = .true.
 
   CALL electronic_step(0)
+  ! The conjugate-gradient minimizers write their own restart.
+  IF (write_restart .AND. dav%solver == 'davidson') THEN
+    IF (gamma_point) THEN
+      CALL restart_write_wfopt_coeff
+    ELSE
+      CALL restart_write_wf_k
+    END IF
+  END IF
 
   else
     IF(IONODE)WRITE(*,"(A25)") "Wavefunction Optimization"
@@ -92,7 +103,7 @@ subroutine wfn_opt(geo_step)
   USE parallel_env, ONLY: debug, icpu, IONODE, n_cp_grps, cp_inter_grp, global_icpu, cp_grp_id, &
        cp_me, ncpu
   USE run_control, ONLY: wf_opt, gopt, tfor, TASK_OPTION, write_restart, restart_freq, &
-       restart_maxruntime, program_start_time, CONVWF, print_density, davidson_fixed_pot_test
+       CONVWF, print_density, davidson_fixed_pot_test
   USE cell_types, ONLY: ngpw_l, mapgp, ngpw
   USE electronic_state, ONLY: dorb, NSTATE, orb, occ, use_ace, status_ace, switch_ace, gmax, &
        etotal, dir_prev, open_shell, ace_refresh_every
@@ -121,7 +132,6 @@ subroutine wfn_opt(geo_step)
   implicit NONE
   INTEGER :: i
   REAL(KIND=DP)::etotal_prev,w_start,w_end,detot
-  REAL(KIND=DP)::elapsed_walltime
   integer,intent(in)::geo_step
   ! ace_conv_phase: 0 = normal, 1 = next step rebuilds after convergence,
   ! 2 = converging again on that fresh projector. Unused when ACE_REFRESH = 0.
@@ -259,16 +269,9 @@ subroutine wfn_opt(geo_step)
   !//  per-rank checks would desync ranks and hang the next
   !//  collective call).
   !//===========================================================
-  IF (TASK_OPTION.EQ.'WAVEFUNCTION_OPTIMIZATION') THEN
-    IF (write_restart .AND. restart_maxruntime>0.0d0) THEN
-      elapsed_walltime = w_end - program_start_time
-      CALL MPI_GlobMaxR2s(elapsed_walltime)
-      IF (elapsed_walltime > restart_maxruntime) THEN
-        IF (IONODE .AND. debug) WRITE(*,*) "DEBUG: RESTART TRIGGER (MAXRUNTIME) at SCF step I=", I, &
-             " elapsed=",elapsed_walltime," sec > limit=",restart_maxruntime," sec"
-        GOTO 101
-      ENDIF
-    ENDIF
+  !//  An MD step is always finished: molecular_dynamics checks between steps.
+  IF (TASK_OPTION /= 'MOLECULAR_DYNAMICS') THEN
+    IF (maxruntime_reached(I)) GOTO 101
   ENDIF
   !//===========================================================
 
@@ -453,6 +456,7 @@ subroutine geom_opt_lbfgs
   20  CONTINUE
         CALL cpu_time(g_start)
         CALL electronic_step(iopt)
+        IF (maxruntime_stop) GO TO 50   ! SCF not finished, no forces
         CALL MPI_GlobSumR2(force,3*NA_MAX*sp_t)
         CALL convert3dto1d(ATCO,3,NA_max,sp_t,x0,3*atom_t)
         force=-force

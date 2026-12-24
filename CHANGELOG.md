@@ -15,10 +15,31 @@ All notable changes to AMDKIIT are listed here. Versions follow
   kernels and communication, 3 per-iteration trace) and an optional CSV file
   (`FILE`). Results are unchanged.
 
+- `RESTART: MAXRUNTIME` works for every `TASK`. Before, only the
+  conjugate-gradient wavefunction optimization used it. Geometry optimization
+  writes the coordinates and orbitals, MD finishes its step and writes the
+  orbitals, and `BANDS` writes the eigenvalues of the finished *k* points.
+- `tools/maxruntime_test.py` tests this for every task.
+
 ### Changed
 
 - `Elapsed Time` and the times printed by the Davidson solver are wall-clock
   times. They were CPU times.
+
+### Fixed
+
+- `RESTART: MAXRUNTIME` used CPU time instead of wall time, so a run that waits
+  for MPI or the disk stopped too late, and a run with threaded libraries too
+  early. The run now also prints a message when it stops for this reason.
+- With `MPI_GROUPS` > 1 the groups could decide differently at `MAXRUNTIME`
+  and hang. All ranks now stop at the same iteration.
+- With *k* points the restart at `MAXRUNTIME` was written only after the band
+  energies, which can take longer than the minimization. It is now written at
+  once and the band energies are skipped.
+- With `RESTART: WRITE`, MD and the Davidson wavefunction optimization wrote no
+  restart file. They now write it at the end of the run.
+- A Davidson run with *k* points and `RESTART: READ` started from the density of
+  the atoms. It now continues from the density of the orbitals that were read.
 
 ## [2.0.2] - 2026-12-21
 

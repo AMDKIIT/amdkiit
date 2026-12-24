@@ -116,7 +116,7 @@ MODULE run_control
   INTEGER :: restart_write_count = 0
   LOGICAL       :: read_restart         
   INTEGER       :: restart_read_slot     
-  REAL(KIND=DP) :: program_start_time
+  REAL(KIND=DP) :: program_start_time   ! wall clock (tm_wtime) at program start, seconds
 
   ! TIMING block (timing report at the end of the run)
   INTEGER :: timing_level = 1                  ! 0 off, 1 phases, 2 kernels, 3 trace

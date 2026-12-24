@@ -58,9 +58,9 @@ CONTAINS
     USE kpoint_types, ONLY: orb_k, dorb_k, dir_prev_k, k_nempty, ngk_l, ngkx_l, nkpt
     USE kpoints, ONLY: k_pool_owns
     USE parallel_env, ONLY: ionode, n_cp_grps
-    USE run_control, ONLY: CONVWF, gopt, program_start_time, restart_freq, &
-         restart_maxruntime, TASK_OPTION, tfor, wf_opt, write_restart
-    USE mympi, ONLY: MPI_GlobMaxR2s
+    USE run_control, ONLY: CONVWF, gopt, restart_freq, &
+         TASK_OPTION, tfor, wf_opt, write_restart
+    USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop
     USE total_energy, ONLY: e_sr
     USE nuclear_grad, ONLY: local_pp_forces
     USE nuclear_grad_k, ONLY: nl_forces_k
@@ -79,7 +79,7 @@ CONTAINS
     INTEGER, INTENT(IN) :: geo_step
     INTEGER :: i, ik, n_keep, n_owned
     INTEGER :: ace_conv_phase, ace_pcg_step
-    REAL(dp) :: etotal_prev, w_start, w_end, elapsed_walltime, ratio
+    REAL(dp) :: etotal_prev, w_start, w_end, ratio
     LOGICAL :: ace_postconv_rebuild, ace_rebuild_step
     COMPLEX(dp), ALLOCATABLE :: hx_force(:, :, :)
 
@@ -185,12 +185,8 @@ CONTAINS
         END IF
       END IF
       CALL CPU_TIME(w_end)
-      IF (TASK_OPTION == 'WAVEFUNCTION_OPTIMIZATION') THEN
-        IF (write_restart .AND. restart_maxruntime > 0.0_dp) THEN
-          elapsed_walltime = w_end - program_start_time
-          CALL MPI_GlobMaxR2s(elapsed_walltime)
-          IF (elapsed_walltime > restart_maxruntime) EXIT
-        END IF
+      IF (TASK_OPTION /= 'MOLECULAR_DYNAMICS') THEN
+        IF (maxruntime_reached(i)) EXIT
       END IF
 
       IF (ionode) THEN
@@ -224,7 +220,8 @@ CONTAINS
       FLUSH(6)
     END IF
 
-    IF (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .OR. TASK_OPTION == 'MOLECULAR_DYNAMICS') THEN
+    IF ((TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .AND. .NOT. maxruntime_stop) .OR. &
+         TASK_OPTION == 'MOLECULAR_DYNAMICS') THEN
       CALL eval_density_k
       CALL rhor2g
       CALL eval_pot
@@ -254,9 +251,15 @@ CONTAINS
     ! 5.14. Occupied orbitals are already converged. Empty bands are relaxed
     ! at this potential and the band energies are printed. The final
     ! wavefunction restart is written after that, so it stores the empty bands.
+    ! After MAXRUNTIME the restart is written at once: relaxing the empty bands
+    ! can take longer than the whole minimization.
+    IF (maxruntime_stop) THEN
+      IF (ionode) WRITE(6, '(A)') 'Band energies are skipped (MAXRUNTIME).'
+    ELSE
   CALL tm_start(TM_K_BAND_ENERGIES)   ! timing
-    CALL k_print_band_energies()
+      CALL k_print_band_energies()
   CALL tm_stop(TM_K_BAND_ENERGIES)   ! timing
+    END IF
     IF (TASK_OPTION == 'WAVEFUNCTION_OPTIMIZATION') THEN
       IF (write_restart) CALL restart_write_wf_k()
     END IF
