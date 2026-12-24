@@ -31,6 +31,7 @@ CONTAINS
   ! Parallelisation: same rank sums as the Gamma Davidson SCF.
   ! Spec section: Davidson Phase 5 SCF; MD uses those orbitals and forces.
     USE parallel_env, ONLY: ionode, n_cp_grps
+    USE scf_status, ONLY: scf_report
     USE run_control, ONLY: dav, TASK_OPTION, read_restart, tfor, use_mts
     USE cell_types, ONLY: g0_stat, g0_ip, gamma_point, hg, ngpw_l, ngrho_l, &
          twopibya2, cell_volume
@@ -202,6 +203,7 @@ CONTAINS
       CALL dav_timer_report()
       WRITE(6,'(A)') '==== End Davidson SCF ===='
     END IF
+    CALL scf_report(dE_est < dav%scf_tol, nscf_done)
 
     DEALLOCATE(kin, h_diag, eps, psi, rho_in, rho_out_g)
 

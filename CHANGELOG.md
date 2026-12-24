@@ -3,6 +3,28 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Geometry optimization and MD at the Gamma point with the conjugate-gradient
+  minimizer (the default): if the SCF reached `MAX_STEPS` far from convergence,
+  the forces were not calculated. Geometry optimization then used zero forces
+  and could stop at once with "INITIAL GEOMETRY ALREADY CONVERGED". In MD the
+  atoms moved without the correct forces and no message was printed. All earlier
+  versions are affected. **Check old runs:** if the last SCF gradient of a
+  geometry or MD step is above 3 times `GRAD_CUTOFF`, repeat the run with a
+  larger `MAX_STEPS`. Runs with converged SCF cycles, *k*-point runs and
+  Davidson runs were not affected.
+
+### Changed
+
+- A run prints "WARNING: SCF NOT CONVERGED" when an SCF ends at `MAX_STEPS` (or
+  `SCF_MAX`). A geometry is no longer reported as converged on the forces of an
+  unconverged SCF.
+- The regression references of ten geometry and MD runs with two SCF steps are
+  new. The old geometry references contained zero forces.
+
 ## [2.0.3] - 2026-12-24
 
 ### Added

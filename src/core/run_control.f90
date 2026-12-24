@@ -102,7 +102,7 @@ MODULE run_control
   TYPE(bands_input) :: bands
   ! OUTPUT: WRITE_DENSITY. The density file of a converged single point.
   LOGICAL :: write_density = .FALSE.
-  ! Set by the Davidson SCF: the last run reached SCF_TOL.
+  ! Set by scf_report (scf_status): the last SCF met its convergence criterion.
   LOGICAL :: scf_converged = .FALSE.
 
   ! Total cell charge in units of e. Absent CHARGE means 0 and leaves the

@@ -5,6 +5,7 @@ target_sources(amdkiit PRIVATE
   max_parameter_pp.f90
   parallel_env.f90
   run_control.f90
+  scf_status.f90
   cell_types.f90
   kpoint_types.f90
   fft_maps.f90

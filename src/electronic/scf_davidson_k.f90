@@ -121,6 +121,7 @@ CONTAINS
     USE ace_k, ONLY: ace_k_build
     USE density_mix, ONLY: density_mix_reset, density_mix_step
     USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop
+    USE scf_status, ONLY: scf_report
     USE constants, ONLY: fourpi
     IMPLICIT NONE
     INTEGER, INTENT(IN) :: geo_step
@@ -374,6 +375,7 @@ CONTAINS
       CALL dav_timer_report()
       WRITE(6, '(A)') '==== End Davidson SCF ===='
     END IF
+    IF (.NOT. maxruntime_stop) CALL scf_report(scf_converged, nscf_done)
 
     DEALLOCATE(kin, h_diag, eps, rho_in, rho_out_g)
     IF (ALLOCATED(hx)) DEALLOCATE(hx)
