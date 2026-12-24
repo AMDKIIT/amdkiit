@@ -3,7 +3,7 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.0.3] - 2026-12-24
 
 ### Added
 
@@ -14,7 +14,6 @@ All notable changes to AMDKIIT are listed here. Versions follow
   optional `TIMING` block sets the detail (`LEVEL`: 0 off, 1 default, 2
   kernels and communication, 3 per-iteration trace) and an optional CSV file
   (`FILE`). Results are unchanged.
-
 - `RESTART: MAXRUNTIME` works for every `TASK`. Before, only the
   conjugate-gradient wavefunction optimization used it. Geometry optimization
   writes the coordinates and orbitals, MD finishes its step and writes the
@@ -135,6 +134,7 @@ First release of the rewritten code. The executable is now `amdkiit2.x`.
 First public version. See the
 [v1.0.0 release](https://github.com/AMDKIIT/amdkiit/releases/tag/v1.0.0).
 
+[2.0.3]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.3
 [2.0.2]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.2
 [2.0.1]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.1
 [2.0.0]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.0

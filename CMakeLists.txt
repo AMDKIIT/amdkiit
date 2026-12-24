@@ -58,7 +58,7 @@ elseif(USE_OPENACC)
   endif()
 endif()
 
-project(amdkiit2 VERSION 2.0.2 LANGUAGES C CXX Fortran)
+project(amdkiit2 VERSION 2.0.3 LANGUAGES C CXX Fortran)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
