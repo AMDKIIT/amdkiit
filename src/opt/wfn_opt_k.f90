@@ -19,6 +19,7 @@
 ! Spec sections: D5, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 5.13, 5.14, section 8 K3 and K7.
 ! -----------------------------------------------------------------------------
 MODULE wfn_opt_k_mod
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -82,6 +83,7 @@ CONTAINS
     LOGICAL :: ace_postconv_rebuild, ace_rebuild_step
     COMPLEX(dp), ALLOCATABLE :: hx_force(:, :, :)
 
+  CALL tm_start(TM_WFN_OPT_K)   ! timing
     IF (.NOT. ALLOCATED(orb_k)) THEN
       IF (ionode) WRITE(6, '(A)') ' wfn_opt_k: orb_k is not allocated'
       STOP
@@ -252,10 +254,13 @@ CONTAINS
     ! 5.14. Occupied orbitals are already converged. Empty bands are relaxed
     ! at this potential and the band energies are printed. The final
     ! wavefunction restart is written after that, so it stores the empty bands.
+  CALL tm_start(TM_K_BAND_ENERGIES)   ! timing
     CALL k_print_band_energies()
+  CALL tm_stop(TM_K_BAND_ENERGIES)   ! timing
     IF (TASK_OPTION == 'WAVEFUNCTION_OPTIMIZATION') THEN
       IF (write_restart) CALL restart_write_wf_k()
     END IF
+  CALL tm_stop(TM_WFN_OPT_K)   ! timing
   END SUBROUTINE wfn_opt_k
 
   !==========================================================================
@@ -293,6 +298,7 @@ CONTAINS
     REAL(dp) :: fn, t0, t1
     COMPLEX(dp), ALLOCATABLE :: hc(:, :), lambda(:, :), hx(:, :, :)
 
+  CALL tm_start(TM_K_GRADIENT)   ! timing
     IF (hfx_scale > 0.0_dp) THEN
       ALLOCATE(hx(ngkx_l, nstate, nkpt))
       IF (use_ace .AND. status_ace .AND. switch_ace .AND. ace_k_valid) THEN
@@ -383,6 +389,7 @@ CONTAINS
       DEALLOCATE(hc, lambda)
     END IF
     IF (ALLOCATED(hx)) DEALLOCATE(hx)
+  CALL tm_stop(TM_K_GRADIENT)   ! timing
   END SUBROUTINE k_gradient
 
   !==========================================================================
@@ -535,6 +542,7 @@ CONTAINS
     INTEGER :: ik, n, m, nocc, nloc, n_keep
     REAL(dp) :: fi, ggnorm, sum_k, cg_gamma, forget
 
+  CALL tm_start(TM_K_PCG)   ! timing
     nocc = 0
     DO n = 1, nstate
       IF (occ(n) > 1.0e-5_dp) nocc = nocc + 1
@@ -599,6 +607,7 @@ CONTAINS
         END DO
       END DO
     END DO
+  CALL tm_stop(TM_K_PCG)   ! timing
   END SUBROUTINE k_pcg
 
   !==========================================================================

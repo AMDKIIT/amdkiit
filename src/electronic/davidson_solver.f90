@@ -16,6 +16,7 @@
 ! Date: 2026-11-09 (Davidson Phase 3); timers 2026-11-10 (Phase 5)
 ! -----------------------------------------------------------------------------
 MODULE davidson_solver
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -86,6 +87,7 @@ CONTAINS
     !--------------------------------------------------------------------------
     ! Algorithm 1, step 1: subspace capacity
     !--------------------------------------------------------------------------
+  CALL tm_start(TM_DAV_SOLVER)   ! timing
     mmax = ndim * nb
     m = nb
 
@@ -115,7 +117,8 @@ CONTAINS
     !--------------------------------------------------------------------------
     V(:, 1:m) = psi(:, 1:nb)
     p = m
-    CALL cpu_time(tc0)
+    CALL tm_start(TM_DAV_ORTH)   ! timing
+    tc0 = tm_wtime()
     CALL dav_orthonormalize_gamma(npw, npwx, p, V)
     IF (p /= nb) THEN
       WRITE(6,*) 'davidson_solve_gamma: starting vectors linearly dependent, p=', p
@@ -123,7 +126,8 @@ CONTAINS
     END IF
     p = m
     CALL dav_orthonormalize_gamma(npw, npwx, p, V)
-    CALL cpu_time(tc1); t_orth = t_orth + (tc1 - tc0)
+    tc1 = tm_wtime(); t_orth = t_orth + (tc1 - tc0)
+    CALL tm_stop(TM_DAV_ORTH)   ! timing
     IF (p /= nb) THEN
       WRITE(6,*) 'davidson_solve_gamma: start orth pass-2 dropped columns, p=', p
       STOP
@@ -133,9 +137,11 @@ CONTAINS
     !--------------------------------------------------------------------------
     ! Algorithm 1, step 3: H on the starting block
     !--------------------------------------------------------------------------
-    CALL cpu_time(tc0)
+    CALL tm_start(TM_DAV_APPLY)   ! timing
+    tc0 = tm_wtime()
     CALL apply_h(m, V(:, 1:m), HV(:, 1:m))
-    CALL cpu_time(tc1); t_apply = t_apply + (tc1 - tc0)
+    tc1 = tm_wtime(); t_apply = t_apply + (tc1 - tc0)
+    CALL tm_stop(TM_DAV_APPLY)   ! timing
     n_hpsi = m
 
     !--------------------------------------------------------------------------
@@ -147,9 +153,11 @@ CONTAINS
     !--------------------------------------------------------------------------
     ! Algorithm 1, step 5: small eigenproblem
     !--------------------------------------------------------------------------
-    CALL cpu_time(tc0)
+    CALL tm_start(TM_DAV_EIGH)   ! timing
+    tc0 = tm_wtime()
     CALL dav_small_eigh_gamma(m, Hr, mmax, nb, theta, Y, mmax)
-    CALL cpu_time(tc1); t_eigh = t_eigh + (tc1 - tc0)
+    tc1 = tm_wtime(); t_eigh = t_eigh + (tc1 - tc0)
+    CALL tm_stop(TM_DAV_EIGH)   ! timing
 
     !--------------------------------------------------------------------------
     ! Algorithm 1, step 6
@@ -174,7 +182,8 @@ CONTAINS
       !------------------------------------------------------------------------
       ! Algorithm 1, step 9: residuals R = HV Y_L - theta_L * V Y_L
       !------------------------------------------------------------------------
-      CALL cpu_time(tc0)
+      CALL tm_start(TM_DAV_GEMM)   ! timing
+      tc0 = tm_wtime()
       DO j = 1, p
         n = L(j)
         CALL dav_rotate_gamma(npw, npwx, m, V, Y(1, n), mmax, 1, 1.0_dp, 0.0_dp, X(1, j))
@@ -182,7 +191,8 @@ CONTAINS
         R(1:npw, j) = R(1:npw, j) - theta(n) * X(1:npw, j)
         theta_L(j) = theta(n)
       END DO
-      CALL cpu_time(tc1); t_gemm = t_gemm + (tc1 - tc0)
+      tc1 = tm_wtime(); t_gemm = t_gemm + (tc1 - tc0)
+      CALL tm_stop(TM_DAV_GEMM)   ! timing
 
       !------------------------------------------------------------------------
       ! Algorithm 1, steps 10–13: preconditioned normalised corrections
@@ -193,12 +203,14 @@ CONTAINS
       ! Algorithm 1, steps 14–17: restart if subspace would overflow
       !------------------------------------------------------------------------
       IF (m + p > mmax) THEN
-        CALL cpu_time(tc0)
+        CALL tm_start(TM_DAV_GEMM)   ! timing
+        tc0 = tm_wtime()
         CALL dav_rotate_gamma(npw, npwx, m, V, Y, mmax, nb, 1.0_dp, 0.0_dp, tmp)
         V(:, 1:nb) = tmp(:, 1:nb)
         CALL dav_rotate_gamma(npw, npwx, m, HV, Y, mmax, nb, 1.0_dp, 0.0_dp, tmp)
         HV(:, 1:nb) = tmp(:, 1:nb)
-        CALL cpu_time(tc1); t_gemm = t_gemm + (tc1 - tc0)
+        tc1 = tm_wtime(); t_gemm = t_gemm + (tc1 - tc0)
+        CALL tm_stop(TM_DAV_GEMM)   ! timing
         Hr = 0.0_dp
         DO n = 1, nb
           Hr(n, n) = theta(n)
@@ -213,7 +225,8 @@ CONTAINS
       !------------------------------------------------------------------------
       ! Algorithm 1, steps 18–19: TWO passes of (projection + Cholesky-QR)
       !------------------------------------------------------------------------
-      CALL cpu_time(tc0)
+      CALL tm_start(TM_DAV_ORTH)   ! timing
+      tc0 = tm_wtime()
       DO pass = 1, 2
         ALLOCATE(Stmp(m, p))
         CALL dav_overlap_gamma(npw, npwx, m, V, p, T, Stmp, m)
@@ -222,16 +235,19 @@ CONTAINS
         CALL dav_orthonormalize_gamma(npw, npwx, p, T)
         IF (p == 0) EXIT
       END DO
-      CALL cpu_time(tc1); t_orth = t_orth + (tc1 - tc0)
+      tc1 = tm_wtime(); t_orth = t_orth + (tc1 - tc0)
+      CALL tm_stop(TM_DAV_ORTH)   ! timing
       IF (p == 0) EXIT
       IF (g0_stat) T(1, 1:p) = CMPLX(REAL(T(1, 1:p), dp), 0.0_dp, KIND=dp)
 
       !------------------------------------------------------------------------
       ! Algorithm 1, step 20: apply H to the new block
       !------------------------------------------------------------------------
-      CALL cpu_time(tc0)
+      CALL tm_start(TM_DAV_APPLY)   ! timing
+      tc0 = tm_wtime()
       CALL apply_h(p, T(:, 1:p), HT(:, 1:p))
-      CALL cpu_time(tc1); t_apply = t_apply + (tc1 - tc0)
+      tc1 = tm_wtime(); t_apply = t_apply + (tc1 - tc0)
+      CALL tm_stop(TM_DAV_APPLY)   ! timing
       n_hpsi = n_hpsi + p
 
       !------------------------------------------------------------------------
@@ -259,9 +275,11 @@ CONTAINS
       !------------------------------------------------------------------------
       ! Algorithm 1, step 24: Rayleigh–Ritz
       !------------------------------------------------------------------------
-      CALL cpu_time(tc0)
+      CALL tm_start(TM_DAV_EIGH)   ! timing
+      tc0 = tm_wtime()
       CALL dav_small_eigh_gamma(m, Hr, mmax, nb, theta, Y, mmax)
-      CALL cpu_time(tc1); t_eigh = t_eigh + (tc1 - tc0)
+      tc1 = tm_wtime(); t_eigh = t_eigh + (tc1 - tc0)
+      CALL tm_stop(TM_DAV_EIGH)   ! timing
 
       !------------------------------------------------------------------------
       ! Algorithm 1, step 25: convergence on eigenvalue change
@@ -291,6 +309,7 @@ CONTAINS
     n_iter = MIN(it, it_max)
 
     DEALLOCATE(V, HV, Hr, Y, X, R, T, HT, tmp)
+  CALL tm_stop(TM_DAV_SOLVER)   ! timing
   END SUBROUTINE davidson_solve_gamma
 
   !==========================================================================
@@ -322,6 +341,7 @@ CONTAINS
     REAL(dp) :: mem_mb
     LOGICAL, SAVE :: first_call = .TRUE.
 
+  CALL tm_start(TM_DAV_SOLVER)   ! timing
     zone = (1.0_dp, 0.0_dp)
     zzero = (0.0_dp, 0.0_dp)
     zmone = (-1.0_dp, 0.0_dp)
@@ -468,6 +488,7 @@ CONTAINS
     n_iter = MIN(it, it_max)
 
     DEALLOCATE(V, HV, Hr, Y, X, R, T, HT, tmp)
+  CALL tm_stop(TM_DAV_SOLVER)   ! timing
   END SUBROUTINE davidson_solve_k
 
 END MODULE davidson_solver

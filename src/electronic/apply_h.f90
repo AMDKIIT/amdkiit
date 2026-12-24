@@ -25,6 +25,7 @@
 ! Date: 2026-11-09 (Davidson Phase 1)
 ! -----------------------------------------------------------------------------
 MODULE apply_h_mod
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -59,6 +60,7 @@ CONTAINS
     COMPLEX(dp), INTENT(OUT) :: hpsi_out(ngpw_l, nvec)
     INTEGER :: ist, ig
 
+  CALL tm_start(TM_APPLY_H)   ! timing
     IF (nvec < 1) THEN
       WRITE(6,*) 'apply_H: nvec < 1'
       STOP
@@ -89,6 +91,7 @@ CONTAINS
         hpsi_out(1, ist) = CMPLX(REAL(hpsi_out(1, ist), dp), 0.0_dp, KIND=dp)
       END DO
     END IF
+  CALL tm_stop(TM_APPLY_H)   ! timing
   END SUBROUTINE apply_H
 
   !============================================================================
@@ -118,6 +121,7 @@ CONTAINS
     REAL(dp) :: tkin
     INTEGER :: ia, ig, i, ib, is1, is2, ibb, nsta
 
+  CALL tm_start(TM_APPLY_H_LOCAL)   ! timing
     ALLOCATE(psy(MAX_FFT))
 
     DO ia = 1, nvec, 2
@@ -189,6 +193,7 @@ CONTAINS
     END DO
 
     DEALLOCATE(psy)
+  CALL tm_stop(TM_APPLY_H_LOCAL)   ! timing
   END SUBROUTINE apply_h_local
 
   !============================================================================
@@ -206,11 +211,13 @@ CONTAINS
     INTEGER, INTENT(IN) :: nvec
     COMPLEX(dp), INTENT(INOUT) :: hpsi_out(ngpw_l, nvec)
 
+  CALL tm_start(TM_APPLY_H_NL)   ! timing
     IF (l_upf) THEN
       CALL apply_h_nl_upf(nvec, hpsi_out)
     ELSE
       CALL apply_h_nl_kb(nvec, hpsi_out)
     END IF
+  CALL tm_stop(TM_APPLY_H_NL)   ! timing
   END SUBROUTINE apply_h_nl
 
   SUBROUTINE apply_h_nl_kb(nvec, hpsi_out)

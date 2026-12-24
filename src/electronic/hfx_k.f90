@@ -15,6 +15,7 @@
 ! Spec sections: D4, 5.8, 5.14, Appendix B, section 8 K6.
 ! -----------------------------------------------------------------------------
 MODULE hfx_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -363,6 +364,7 @@ CONTAINS
     COMPLEX(dp), ALLOCATABLE :: uorb(:, :, :), c_full(:, :, :)
     COMPLEX(dp), POINTER :: work(:), pot(:)
 
+  CALL tm_start(TM_E_HFX_K)   ! timing
     CALL hfx_build_kernel_k()
     hx = (0.0_dp, 0.0_dp)
     ehfx = 0.0_dp
@@ -452,6 +454,7 @@ CONTAINS
            ' spin=2 n=', npair(2), ' cross=0'
       pairs_reported = .TRUE.
     END IF
+  CALL tm_stop(TM_E_HFX_K)   ! timing
   END SUBROUTINE e_hfx_k
 
   !==========================================================================
@@ -495,6 +498,7 @@ CONTAINS
       WRITE(6, '(A)') 'hfx_apply_empty: time-reversal empty-band exchange is not implemented'
       STOP
     END IF
+  CALL tm_start(TM_HFX_EMPTY)   ! timing
     CALL hfx_build_kernel_k()
     IF (open_shell) THEN
       pfl = 0.50_dp
@@ -559,6 +563,7 @@ CONTAINS
     END DO
     DEALLOCATE(work, pot)
     IF (n_cp_grps > 1) CALL MPI_GlobSumC2(hx, ngkx_l * nstate * nkpt, cp_inter_grp)
+  CALL tm_stop(TM_HFX_EMPTY)   ! timing
   END SUBROUTINE hfx_apply_empty
 
   ! Occupied and empty column ranges of one spin (5.14). Empty bands are

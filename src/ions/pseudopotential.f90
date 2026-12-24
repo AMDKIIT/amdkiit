@@ -3,6 +3,7 @@
 ! Kleinman-Bylander non-local pseudopotential terms follow CPMD.
 ! -----------------------------------------------------------------------------
 MODULE pseudopotential
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   CONTAINS
   SUBROUTINE pp_energy
   USE max_parameter_pp
@@ -29,6 +30,7 @@ MODULE pseudopotential
   !ALLOCATE(WORK(MAX_FFT))
   !   WORK=(0._dp,0._dp)
 
+  CALL tm_start(TM_PP_ENERGY)   ! timing
      el=(0._dp,0._dp) 
 
      IF(g0_stat)then
@@ -110,7 +112,9 @@ MODULE pseudopotential
      END DO
 endif
    
+  CALL tm_stop(TM_PP_ENERGY)   ! timing
   return
+  CALL tm_stop(TM_PP_ENERGY)   ! timing
   END SUBROUTINE pp_energy
   
 
@@ -189,6 +193,7 @@ endif
   INTEGER   isa0,is,iv,ia,ig,isa,ikind,nat,ik,i,nstat,ii
   REAL(KIND=DP)    er,ei,check,xg,xrg,flx,t,sum
   COMPLEX*16 ci,scr(ngpw_l,na_max),C0(NGPW_l,NSTAT)
+  CALL tm_start(TM_NL_PROJ)   ! timing
   IF (ASSOCIATED(beta_psi)) DEALLOCATE(beta_psi) 
   ALLOCATE(beta_psi(1,atom_t,nghmax,nstat))
   ikind=1
@@ -241,7 +246,9 @@ endif
    ENDDO
 
   CALL MPI_GlobSumR2(beta_psi,nstat*atom_t*NGHMAX)
+  CALL tm_stop(TM_NL_PROJ)   ! timing
   RETURN
+  CALL tm_stop(TM_NL_PROJ)   ! timing
   END SUBROUTINE fnl
   !!-----------------------------------------------------------------------------
 
@@ -391,6 +398,7 @@ wtemp = 0.0D0
   !REAL(KIND=DP), DIMENSION(:),ALLOCATABLE ::  SCRATCH  !
   !ALLOCATE(SCRATCH(NSTATE))
 !  ALLOCATE(beta_psi(1,atom_t,nghmax,nstat))
+  CALL tm_start(TM_NL_PROJ)   ! timing
   ikind=1
   !CALL initzero(beta_psi,nstat*atom_t)
  IF (ASSOCIATED(beta_psi)) DEALLOCATE(beta_psi)
@@ -455,7 +463,9 @@ wtemp = 0.0D0
 !  print*,"beta_psi",beta_psi(1,1,5,1)
 !  print*,"beta_psi",beta_psi(1,2,5,1)
 
+  CALL tm_stop(TM_NL_PROJ)   ! timing
   RETURN
+  CALL tm_stop(TM_NL_PROJ)   ! timing
   END SUBROUTINE upf_fnl
  SUBROUTINE nlppgrid(IS)
   USE max_parameter_pp

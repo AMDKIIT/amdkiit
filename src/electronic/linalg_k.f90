@@ -11,6 +11,7 @@
 ! Spec sections: 5.1, 5.7.
 ! -----------------------------------------------------------------------------
 MODULE linalg_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -64,6 +65,7 @@ CONTAINS
     INTEGER :: info, j, k
 
     IF (n < 1) RETURN
+  CALL tm_start(TM_K_ORTHO)   ! timing
     ALLOCATE(s(n, n))
     CALL k_overlap(npw, npwx, n, c, n, c, s, n)
     CALL ZPOTRF('U', n, s, n, info)
@@ -78,6 +80,7 @@ CONTAINS
       c(1:npw, j) = c(1:npw, j) / s(j, j)
     END DO
     DEALLOCATE(s)
+  CALL tm_stop(TM_K_ORTHO)   ! timing
   END SUBROUTINE k_orthonormalize
 
   !==========================================================================

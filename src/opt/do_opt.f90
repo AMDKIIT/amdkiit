@@ -1,4 +1,5 @@
 MODULE do_opt
+  USE timers   ! timing report (tm_start/tm_stop/tm_lap); no effect on results
 contains
 
 ! Phase 5: branch to Davidson SCF without editing the wfn_opt body.
@@ -128,6 +129,7 @@ subroutine wfn_opt(geo_step)
   INTEGER :: ace_pcg_step
   LOGICAL :: ace_postconv_rebuild
   LOGICAL :: ace_rebuild_step
+  CALL tm_start(TM_WFN_OPT)   ! timing
   etotal_prev=0.0d0
   ace_conv_phase = 0
   ace_pcg_step = 0
@@ -249,6 +251,7 @@ subroutine wfn_opt(geo_step)
 
   !DEALLOCATE(V_POT,beta_g,beta_psi)
   CALL cpu_time(w_end)
+  CALL tm_lap(TM_WFN_OPT, I)   ! timing trace (level 3)
 
   !//===========================================================
   !//  RESTART: walltime trigger — MPI-synchronized so every
@@ -318,6 +321,7 @@ subroutine wfn_opt(geo_step)
   else if(ionode.and.open_shell.and.print_density) then
     write(6,*)"Run serial for rho_spin.cube !! "
   endif
+  CALL tm_stop(TM_WFN_OPT)   ! timing
   return
 end subroutine wfN_opt
 subroutine geom_opt
@@ -361,13 +365,17 @@ subroutine geom_opt
         write(90,*)x0
         write(91,*)g0
         CALL PRINT_COORDINATE(ATCO,-force,NA_max,sp_t,atom_t,etotal,iopt)
+        CALL tm_start(TM_GEO_UPDATE)   ! timing
         CALL GEOOPT_bfgs(iopt,x0,g0,HESS_IN,3*atom_t,energyold,CONVGEO)
         CALL cpu_time(g_end)
         IF(IONODE)write(6,"(A)")repeat("*", 93)
         IF(IONODE)write(6,*)"GEOMETRY UPDATE:"!,etotal,energyold
         IF(IONODE)write(6,'(I5,3X,F16.6,6X,F16.6,12X,E16.6,8X,F10.1)')iopt,etotal,abs(energyold-etotal),GNMAX,(g_end-g_start)*1000
         IF(IONODE)write(6,"(A)")repeat("*", 93)
-        IF(CONVGEO)EXIT opt_loop
+        IF(CONVGEO) THEN
+          CALL tm_stop(TM_GEO_UPDATE)   ! timing
+          EXIT opt_loop
+        END IF
         CALL convert1dto3d(x0,3*atom_t,ATCO,3,NA_max,sp_t)
         !CALL PRINT_COORDINATE(ATCO,NA_max,sp_t,atom_t,etotal,iopt)
         CALL exp_igrxfactor
@@ -383,6 +391,7 @@ subroutine geom_opt
      ! IF(iopt==1)energyold=etotal
       !IF(IONODE)write(6,'(I5,3X,F16.6,6X,F16.6,12X,E16.6,8X,F10.1)')iopt,etotal,abs(energyold-etotal),GNMAX,(g_end-g_start)*1000
       !IF(IONODE)write(6,"(A)")repeat("*", 93)
+      CALL tm_stop(TM_GEO_UPDATE)   ! timing
       energyold=etotal
    END DO opt_loop
    deallocate(hess_in)
@@ -497,8 +506,12 @@ subroutine geom_opt_lbfgs
             GO TO 50
           ENDIF
         ENDIF
+        CALL tm_start(TM_GEO_UPDATE)   ! timing
         CALL LBFGS(3*atom_t,M,X0,etotal,G0,DIAGCO,DIAG,IPRINT,geo_opt%g_cutoff,XTOL,W,IFLAG,i_opt)
-        IF(IFLAG.LE.0) GO TO 50
+        IF(IFLAG.LE.0) THEN
+          CALL tm_stop(TM_GEO_UPDATE)   ! timing
+          GO TO 50
+        END IF
         CALL cpu_time(g_end)
         CALL convert1dto3d(x0,3*atom_t,ATCO,3,NA_max,sp_t)
         DEALLOCATE(eigr,eigrxrhos,eigrxvps,eigr_pw)
@@ -510,6 +523,7 @@ subroutine geom_opt_lbfgs
         END IF
         energyold=etotal
         deallocate(force)
+        CALL tm_stop(TM_GEO_UPDATE)   ! timing
         IF(iopt.GT.geo_opt%max_step) GO TO 50
       GO TO 20
   50  CONTINUE

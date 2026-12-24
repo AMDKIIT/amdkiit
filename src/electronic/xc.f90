@@ -1,4 +1,5 @@
 MODULE xc
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
 
   CONTAINS
   SUBROUTINE cal_vpot_ex
@@ -46,6 +47,7 @@ MODULE xc
   REAL(kind=dp) :: vpot_ex(max_fft,2), vpot_corr(max_fft,2)
   REAL(kind=dp) :: vsigma_ex(max_fft,3), vsigma_corr(max_fft,3)
 
+  CALL tm_start(TM_VPOT_XC)   ! timing
   ALLOCATE(WORK(MAX_FFT),vpotg(ngrho_l))
   ALLOCATE(scr_v(MAX_FFT),scr_vtmp(ngrho),vpotr(MAX_FFT),vpotrb(MAX_FFT))
 
@@ -505,6 +507,7 @@ MODULE xc
 
   deallocate(work)
   deallocate(scr_v,scr_vtmp,ex,ro,vsigma_tot,vpot_tot,vpotrb,vpotr,vpotg)
+  CALL tm_stop(TM_VPOT_XC)   ! timing
   END SUBROUTINE cal_vpot_ex
 
   SUBROUTINE GRAD_CAL(ro_r,grad)

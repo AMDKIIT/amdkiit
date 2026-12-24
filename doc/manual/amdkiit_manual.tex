@@ -524,6 +524,7 @@ standard output & Input echo, setup, iteration history, energies, forces, timing
 \texttt{MD\_ENERGY.dat} & MD: step, instantaneous temperature, potential energy, total (conserved) energy, CPU time. \\
 \texttt{MD\_TRAJECTORY.xyz} & MD trajectory. \\
 \texttt{SINR\_MD} & SINR thermostat variables (when the thermostat is on). \\
+\texttt{timings.csv} & Timing report in CSV form (\kwref{TM-FILE}{FILE} of the \blockref{TIMING}{TIMING} block). \\
 \texttt{DENSITY.dat} & Density of a single-point run (\kwref{OUT-WDENS}{WRITE\_DENSITY}), read by \kwref{TASK}{TASK}\texttt{: BANDS}. Binary. \\
 \texttt{EIGENVALUES.dat} & \texttt{BANDS}: spin, $k$ index, band, $k$ (crystal), weight, energy in Ha and in eV. \\
 \texttt{bands.dat} & \texttt{BANDS} with a \kwref{KP-PATH}{PATH}: position on the path ($2\pi/a$), then the band energies in eV. A blank line marks a break in the path, two blank lines the second spin. \\
@@ -637,6 +638,9 @@ Block & Keyword & Default & Status \\
 \blockref{OUTPUT}{OUTPUT} & \kwref{OUT-DEBUG}{DEBUG} & false & \Avail \\
             & \kwref{OUT-DENS}{PRINT\_DENSITY} & false & \Partial \\
             & \kwref{OUT-WDENS}{WRITE\_DENSITY} & false & \Avail \\
+\midrule
+\blockref{TIMING}{TIMING} & \kwref{TM-LEVEL}{LEVEL} & 1 & \Avail \\
+            & \kwref{TM-FILE}{FILE} & none & \Avail \\
 \midrule
 \blockref{BANDS}{BANDS} & \kwref{BD-FILE}{DENSITY\_FILE} & \texttt{./DENSITY.dat} & \Avail \\
             & \kwref{BD-NBND}{NBND} & auto & \Avail \\
@@ -1387,6 +1391,77 @@ Which slot to read with \texttt{READ: true}.
 Wall time after which a restart is written, so that a batch job can save its
 state before it is killed. Set it somewhat below the job's time limit.
 \end{keyword}
+
+%% ---------------------------------------------------------------------
+\section{\texttt{TIMING} block}
+\hypertarget{blk:TIMING}{}
+%% ---------------------------------------------------------------------
+
+Optional. At the end of every run AMDKIIT prints a timing report: the
+wall-clock time in seconds and the number of calls of the main phases of the
+run and of the expensive operations (density, potential, XC, Hamiltonian
+application, exact exchange, FFT, MPI communication). The report does not
+change any result.
+
+\begin{verbatim}
+TIMING:
+  LEVEL: 1
+  FILE: timings.csv
+\end{verbatim}
+
+\begin{keyword}{TM-LEVEL}{LEVEL}{integer}{1}{\Avail}
+Detail of the report.
+\begin{itemize}
+  \item \texttt{0}: no timing and no report.
+  \item \texttt{1} (default): initialization, the solver, and the main steps of
+        one iteration (density, potential, XC, \texttt{apply\_H}, total energy,
+        forces, preconditioned CG, orthonormalization).
+  \item \texttt{2}: also the kernels (local and nonlocal parts of
+        \texttt{apply\_H}, the energy terms, projections, FFT, the Davidson
+        steps) and the MPI communication.
+  \item \texttt{3}: level 2 and one line per iteration or MD step with its
+        wall time.
+\end{itemize}
+\end{keyword}
+
+\begin{keyword}{TM-FILE}{FILE}{string}{none}{\Avail}
+Write the report also to this CSV file (one line per section). Written by the
+first MPI rank only.
+\end{keyword}
+
+\paragraph{How to read the report.}
+All times are wall-clock seconds, averaged over the MPI ranks. The report
+starts with the \emph{Top 10 sections by self time}, which shows where the time
+is really spent. The \emph{call tree} follows: each section is listed below the
+section that called it. A section that is called from several places (for
+example \texttt{apply\_H} from the initialization and from the minimizer) is
+listed below each caller, with the calls and the time of that caller; the Top
+10 table adds up all callers.
+\begin{itemize}
+  \item \texttt{calls}: how often the section was entered (the largest count of
+        any rank).
+  \item \texttt{incl}: time spent in the section, including the sections
+        inside it. \texttt{self}: the same time without the sections inside it.
+        The self times of the call tree add up to the run time.
+  \item \texttt{avg/call}: inclusive time per call, over the calls of all ranks.
+  \item \texttt{max self}, \texttt{imbal\%}: the largest self time of any rank,
+        and the load imbalance $100\,(\mathrm{max}/\mathrm{average} - 1)$ of the
+        self time. A large imbalance points to uneven work between ranks, for
+        example with $k$-point pools or MPI groups. Use \texttt{LEVEL: 2} to
+        judge it: at level 1 the self time contains the MPI calls, where fast
+        ranks wait for slow ones, and the imbalance is hidden.
+\end{itemize}
+Sections below 0.1\,\% of the run time are not printed; one line gives their
+number and total time. The CSV file contains every section, with its call path
+and the minimum, average and maximum over ranks. At level 2 a separate block
+gives the FFT and MPI totals over all callers. These sections are nested
+(\texttt{do\_fft} contains \texttt{fft\_alltoall}, which contains
+\texttt{mpi\_alltoall}), so their inclusive times must not be added. The timers
+add no synchronization, so the time a rank waits for other ranks is counted
+where the wait happens (in the MPI sections). \texttt{Elapsed Time} and the
+times printed by the Davidson solver are wall-clock times; the \texttt{CPU TIME
+(ms)} columns of the iteration tables are CPU times, which differ when the run
+waits or uses threaded libraries.
 
 %% ---------------------------------------------------------------------
 \section{\texttt{PARALLEL} block}

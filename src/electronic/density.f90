@@ -3,6 +3,7 @@
 ! eval_density (was CPMD rhoofr); cube output still uses the CPMD cube banner.
 ! -----------------------------------------------------------------------------
 MODULE density
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
 
    CONTAINS
 
@@ -21,6 +22,7 @@ MODULE density
    integer :: ILSD1,ILSD2
    REAL(kind=dp)     R1,R2,TT,COEF3,COEF4
    LOGICAL TFCAL
+  CALL tm_start(TM_EVAL_DENSITY)   ! timing
    ALLOCATE(WORK(MAX_FFT))!*NGROUP))
    rho=0.d0
    
@@ -101,6 +103,7 @@ MODULE density
    rho(i,1) = rho(i,1) + rho(i,2)
    enddo 
    endif
+  CALL tm_stop(TM_EVAL_DENSITY)   ! timing
    END SUBROUTINE eval_density
 
    SUBROUTINE rhog2r
@@ -144,6 +147,7 @@ MODULE density
    IMPLICIT NONE
    COMPLEX(KIND=dp), DIMENSION(:), POINTER :: work
    INTEGER IG,IR,ILSD 
+  CALL tm_start(TM_RHOR2G)   ! timing
    ALLOCATE(WORK(MAX_FFT))
    DO ILSD=1,nspin_den  
      WORK=(0._dp,0._dp)
@@ -156,6 +160,7 @@ MODULE density
      ENDDO
    ENDDO !lsd loop
    DEALLOCATE(work)
+  CALL tm_stop(TM_RHOR2G)   ! timing
    END SUBROUTINE rhor2g
 
 !=-----------------------------------------------------------------------=!

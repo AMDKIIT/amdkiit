@@ -4,6 +4,7 @@
 ! cp_inter_me / cp_nogrp semantics. The HFX/ACE implementation is AMDKIIT's.
 ! -----------------------------------------------------------------------------
 MODULE total_energy
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   use kinds
   IMPLICIT NONE
   INTEGER(KIND=8),PRIVATE :: nbr_rwfn_precomputed = 0  
@@ -94,6 +95,7 @@ MODULE total_energy
   INTEGER i,is,ig,isa
   COMPLEX(KIND=dp) :: tmp
    
+  CALL tm_start(TM_E_TOTAL)   ! timing
   CALL e_hartree
   CALL e_sr
   estat= (REAL(eh)*cell_volume) + esr-eself!/DBLE(ncpu)!nproc)
@@ -126,6 +128,7 @@ OPEN(7,FILE="energy.dat",STATUS="unknown",position="APPEND")
  CLOSE(7)
 endif
    
+  CALL tm_stop(TM_E_TOTAL)   ! timing
   ENd SUBROUTINE
  
   SUBROUTINE e_ke
@@ -139,6 +142,7 @@ endif
   REAL(kind=dp) :: ekin
   COMPLEX*16 :: tmp
  
+  CALL tm_start(TM_E_KE)   ! timing
   eke=0._dp
   DO i=1,nstate
      ekin=0._dp
@@ -151,6 +155,7 @@ endif
   END DO
   eke=eke*twopibya2
   CALL MPI_GlobSumR2s(EKE)
+  CALL tm_stop(TM_E_KE)   ! timing
   END SUBROUTINE
  
  
@@ -167,6 +172,7 @@ endif
   COMPLEX*16 rhog
   COMPLEX(KIND=dp), DIMENSION(:), POINTER :: work
  
+  CALL tm_start(TM_E_HARTREE)   ! timing
   if(g0_stat) then
     ig1=2
     rhog=rho_g(1,1)+eigrxrhos(1)
@@ -213,6 +219,7 @@ endif
           !rho_g(ig,1)=rho_g(ig,1)-rho_g(ig,2)
        enddo
      endif
+  CALL tm_stop(TM_E_HARTREE)   ! timing
   END SUBROUTINE
   
   SUBROUTINE e_sr
@@ -232,6 +239,7 @@ endif
   REAL(KIND=dp)  TFION1,TFION2,TFION3,TFION4,TFION5,TFION6
   INTEGER ISUB,K,J,L,M,LAX,INF,IX,IY,IZ,ISHFT,IAT
   LOGICAL TZERO
+  CALL tm_start(TM_E_SR)   ! timing
   IF(.NOT.ASSOCIATED(force)) ALLOCATE(force(3,NA_MAX,sp_t))
   force=0._dp
   esr=0._dp
@@ -322,6 +330,7 @@ endif
   ENDDO
  
   CALL MPI_GlobSumR2s(Esr)
+  CALL tm_stop(TM_E_SR)   ! timing
   END SUBROUTINE
  
   
@@ -342,10 +351,12 @@ endif
   integer :: i!, vmajor, vminor, vmicro, func_id = 20
  
   INTEGER nr1,nr2,nr3
+  CALL tm_start(TM_E_XC)   ! timing
      nr1=nrgrids(1)
      nr2=nrgrids(2)
      nr3=nrgrids(3)
      exc = cell_volume/dble(nr1*nr2*nr3) * etxc
+  CALL tm_stop(TM_E_XC)   ! timing
   END SUBROUTINE
  
 !//======================================================================================
@@ -412,6 +423,7 @@ endif
   INTEGER :: i_diag, j_diag
   LOGICAL :: do_ace_rebuild, ace_cheap_path
   !EXTERNAL :: gamma_overlap
+  CALL tm_start(TM_E_HFX)   ! timing
   ehfx = 0.0_dp
   vhfx = 0.0_dp
  
@@ -452,6 +464,7 @@ endif
     DO i = 1, nstate
       vhfx = vhfx + gamma_dot(ngpw_l, orb(:,i), dorb(:,i))
     ENDDO
+  CALL tm_stop(TM_E_HFX)   ! timing
     RETURN
   ENDIF
  
@@ -516,6 +529,7 @@ endif
     CALL build_dist(dist, nblks, hfx_dist, tick_blks(:,ispin))
     new_tick_blks(:) = 0
     CALL iterator_start(iter, dist)
+    CALL tm_start(TM_HFX_PAIRS)   ! timing
  
     DO WHILE (iterator_blocks(iter))
       CALL iterator_next_block(iter, blk)
@@ -533,6 +547,7 @@ endif
       tick_2 = get_ticks()
       new_tick_blks(blk) = tick_2 - tick_1
     ENDDO
+    CALL tm_stop(TM_HFX_PAIRS)   ! timing
  
   ENDDO
   IF (n_cp_grps > 1) CALL MPI_GlobSumC2(dorb_hfx, ngpw_l*nstate, cp_inter_grp)
@@ -723,6 +738,7 @@ endif
     vhfx = vhfx + gamma_dot(ngpw_l, orb(:,i), dorb(:,i))
   ENDDO
  
+  CALL tm_stop(TM_E_HFX)   ! timing
   END SUBROUTINE e_hfx
   ! ==================================================================
   SUBROUTINE build_block_info(n, nbr_blk, blk_size, offsets, sizes)

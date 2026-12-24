@@ -16,6 +16,7 @@
 ! Spec sections: D5, 5.5, 5.6, 5.8, 5.9, 5.10, 5.11 e, section 8 K3.
 ! -----------------------------------------------------------------------------
 MODULE scf_davidson_k_mod
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -130,7 +131,8 @@ CONTAINS
     COMPLEX(dp), ALLOCATABLE :: rho_in(:), rho_out_g(:), hx(:, :, :)
     LOGICAL :: first_retry, redo, hybrid_run
 
-    CALL CPU_TIME(t0)
+  CALL tm_start(TM_SCF_DAV_K)   ! timing
+    t0 = tm_wtime()
     hybrid_run = hfx_scale > 0.0_dp
     IF (n_cp_grps /= 1) THEN
       IF (ionode) WRITE(6, '(A)') 'scf_davidson_k: MPI_GROUPS > 1 with k points is phase K8'
@@ -336,7 +338,7 @@ CONTAINS
       CALL nl_forces_k
     END IF
 
-    CALL CPU_TIME(t1)
+    t1 = tm_wtime()
     wall = t1 - t0
     IF (ionode) THEN
       WRITE(6, '(A)') '---- Davidson SCF summary ----'
@@ -370,6 +372,7 @@ CONTAINS
     DEALLOCATE(kin, h_diag, eps, rho_in, rho_out_g)
     IF (ALLOCATED(hx)) DEALLOCATE(hx)
 
+  CALL tm_stop(TM_SCF_DAV_K)   ! timing
   CONTAINS
 
     ! Same residual as scf_davidson: Omega * sum_{half, G/=0} 4*pi |drho|^2 / |G|^2.

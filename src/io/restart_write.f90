@@ -1,4 +1,5 @@
 MODULE restart_write_mod
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   ! Point-to-point traffic runs on active_comm (the CP group), so each group's
   ! rank 0 (cp_ionode) is the gather/scatter root and reads restart files.
   ! Only IONODE (world rank 0) writes files or prints.
@@ -22,6 +23,7 @@ MODULE restart_write_mod
   CHARACTER(LEN=10)  :: slot_str
   INTEGER, PARAMETER :: restart_tag_base = 5000
 
+  CALL tm_start(TM_RESTART_WRITE)   ! timing
   IF (cp_ionode) THEN
     ALLOCATE(full_buf(ngpw))
     ALLOCATE(recv_buf(MAXVAL(Ggridinfo(1,1:ncpu))))   ! big enough for any rank's slice
@@ -67,6 +69,7 @@ MODULE restart_write_mod
     IF (debug) WRITE(*,*) "DEBUG: RESTART wrote ",trim(filename)," (slot ",slot,")"
   ENDIF
 
+  CALL tm_stop(TM_RESTART_WRITE)   ! timing
   END SUBROUTINE restart_write_wfopt_coeff
   SUBROUTINE restart_gather_mapgp
   USE kinds
@@ -171,6 +174,7 @@ MODULE restart_write_mod
   CHARACTER(LEN=10)  :: slot_str
   INTEGER, PARAMETER :: restart_tag_base = 5000
 
+  CALL tm_start(TM_RESTART_WRITE)   ! timing
   IF (IONODE) THEN
     IF (restart_nfiles == 0) THEN
       slot = restart_write_count + 1
@@ -215,6 +219,7 @@ MODULE restart_write_mod
     IF (debug) WRITE(*,*) "DEBUG: RESTART (GEO) wrote ",trim(filename_coeff)," and ",trim(filename_coord)," (slot ",slot,")"
   ENDIF
 
+  CALL tm_stop(TM_RESTART_WRITE)   ! timing
   END SUBROUTINE restart_write_geoopt_state
 
 

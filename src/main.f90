@@ -3,7 +3,9 @@ PROGRAM main_dftk
   USE mympi
   USE parallel_env, ONLY: ionode
   USE run_control, ONLY: input_filename, write_restart, read_restart, TASK_OPTION, &
-    write_density
+    write_density, timing_file
+  USE timers, ONLY: tm_start, tm_stop, TM_INIT, TM_OPTIMIZE, TM_MD, TM_BANDS, TM_FINAL
+  USE timers_report, ONLY: tm_report
   USE electronic_state, ONLY: V_POT
   USE ions_types, ONLY: beta_g, beta_psi
   USE cell_types, ONLY: gamma_point
@@ -25,17 +27,27 @@ PROGRAM main_dftk
   !WRITE(*, *) "Length of first argument:", len_arg1,trim(input_filename),"***"
   CALL setting_env(t_start)
   CALL initialize
+  CALL tm_stop(TM_INIT)
    IF (write_restart .OR. read_restart) CALL restart_gather_mapgp 
    !IF (write_restart) CALL restart_gather_mapgp 
 
   IF(TASK_OPTION .eq.'MOLECULAR_DYNAMICS')THEN
+    CALL tm_start(TM_MD)
     CALL bomd
+    CALL tm_stop(TM_MD)
   ELSE IF (TASK_OPTION == 'BANDS') THEN
+    CALL tm_start(TM_BANDS)
     CALL bands_run
+    CALL tm_stop(TM_BANDS)
   ELSE
+    CALL tm_start(TM_OPTIMIZE)
     CALL optimize
-    IF (write_density) CALL density_write('DENSITY.dat')
+    CALL tm_stop(TM_OPTIMIZE)
   ENDIF
+  CALL tm_start(TM_FINAL)
+  IF (TASK_OPTION /= 'MOLECULAR_DYNAMICS' .AND. TASK_OPTION /= 'BANDS') THEN
+    IF (write_density) CALL density_write('DENSITY.dat')
+  END IF
   ! beta_psi is allocated by the Gamma projections (fnl / upf_fnl) only. The k path
   ! uses beta_psi_k and never allocates it.
   IF (gamma_point) THEN
@@ -45,6 +57,9 @@ PROGRAM main_dftk
   END IF
   ! TASK: BANDS computes no total energy.
   IF (ionode .AND. TASK_OPTION /= 'BANDS') CALL eprint
+  CALL tm_stop(TM_FINAL)
+  ! Timing report: needs MPI, so it comes before closing_env (MPI_Finalize).
+  CALL tm_report(timing_file)
   CALL closing_env(t_start)
 END PROGRAM main_dftk
 

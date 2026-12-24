@@ -12,6 +12,7 @@
 ! Spec sections: 5.5.
 ! -----------------------------------------------------------------------------
 MODULE density_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -52,6 +53,7 @@ CONTAINS
     REAL(dp) :: coef
     REAL(dp), ALLOCATABLE :: rho_col(:)
 
+  CALL tm_start(TM_EVAL_DENSITY_K)   ! timing
     IF (.NOT. ALLOCATED(orb_k)) THEN
       WRITE(6, '(A)') 'eval_density_k: orb_k is not allocated'
       STOP
@@ -121,6 +123,7 @@ CONTAINS
       END DO
       DEALLOCATE(rho_col)
     END IF
+  CALL tm_stop(TM_EVAL_DENSITY_K)   ! timing
   END SUBROUTINE eval_density_k
 
 END MODULE density_k

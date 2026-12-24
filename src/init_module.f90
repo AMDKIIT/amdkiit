@@ -41,15 +41,18 @@ SUBROUTINE initialize
   USE total_charge_mod, ONLY: apply_total_charge
   USE restart_write_mod
   USE restart_k, ONLY: k_restart_ortho, restart_read_geo_k, restart_read_wf_k
+  USE timers
   IMPLICIT NONE
   INTEGER ::i,is,ia,nocc,nextra
   REAL(KIND=dp), ALLOCATABLE :: occ_tmp(:)
   IF(ionode)WRITE(6,'(A,I10)')'Number of MPI processes = ', ncpu
 
   ! READ INPUTS
+  CALL tm_start(TM_INIT_READ)
   PATHOFINPUT='./'
   if(IONODE)CALL read_and_print
   CALL reading_input
+  CALL tm_stop(TM_INIT_READ)
   CALL set_cp_groups   ! NEW — split MPI_COMM_WORLD into CP groups
   IF (task_option == 'BANDS') CALL bands_guard
   CALL atom_info
@@ -141,6 +144,7 @@ SUBROUTINE initialize
 
 
 
+  CALL tm_start(TM_INIT_PSEUDO)
   CALL read_pp_file
     DO IS=1,sp_t
    DO IA=1,atom_p_sp(IS)
@@ -161,10 +165,12 @@ SUBROUTINE initialize
     END IF
   END DO
   IF(IONODE)write(6,"(A)")repeat("*", 93)
+  CALL tm_stop(TM_INIT_PSEUDO)
 
 
   ! Gamma: Gcutoff%pw is the G-list cutoff, so ngpw is unchanged.
   ! k path: the builder sees Gcut_list, then the physical cutoff is restored.
+  CALL tm_start(TM_INIT_GVEC)
   IF (gamma_point) THEN
     CALL set_ngvectors
     CALL set_reciprocal
@@ -175,10 +181,13 @@ SUBROUTINE initialize
     CALL set_reciprocal
     CALL kpt_restore_cutoff(Gcutoff%pw)
   END IF
+  CALL tm_stop(TM_INIT_GVEC)
 
    IF (write_restart .OR. read_restart) CALL restart_gather_mapgp   ! NEW
  
+  CALL tm_start(TM_INIT_FFT)
   CALL prepare_fft
+  CALL tm_stop(TM_INIT_FFT)
 
   IF (.NOT. gamma_point) THEN
     CALL kpt_build_basis(ngpw_l, gvec(:, 1:ngpw_l), g0_stat, &
@@ -190,6 +199,7 @@ SUBROUTINE initialize
   ! K4G (5.12, D8 = b): one nlp for both paths.
   CALL k_ewald_shells
 
+  CALL tm_start(TM_INIT_FORMFAC)
   if(l_upf)then
     CALL form_factor_upf
   else
@@ -199,6 +209,7 @@ SUBROUTINE initialize
   CALL exp_igrxfactor !!    STRUCTURE FACTOR CALCULATION
   CALL setbasis
   CALL apply_total_charge
+  CALL tm_stop(TM_INIT_FORMFAC)
   IF(IONODE)WRITE(*,"(A40,I5)") "Total Number of Valence Electrons = ", tn_velec
   IF(IONODE)WRITE(*,"(A40,I5)") "Total Number of Valence Orbital = ",nstate
   !IF(IONODE)WRITE(*,"(A40,13F5.1)") "occ = ", (occupation(I),I=1,nstate)
@@ -256,10 +267,13 @@ SUBROUTINE initialize
   !" state_range(2)=",state_range(icpu,2)," nstate_local=",nstate_local
   call distribute_atom
 
+  CALL tm_start(TM_INIT_POTENTIAL)
   CALL eval_pot
 
   CALL rhog2r
   CALL cal_vpot_ex
+  CALL tm_stop(TM_INIT_POTENTIAL)
+  CALL tm_start(TM_INIT_PROJ)
   if(l_upf) then
       DO i=1,sp_t
       CALL upf_nlppgrid(i)
@@ -274,11 +288,13 @@ SUBROUTINE initialize
 
   ! K3: projector form factors at k+G, the k counterpart of nlpro above.
   IF (.NOT. gamma_point) CALL build_twnl_k
+  CALL tm_stop(TM_INIT_PROJ)
 
   ! K2 checks. Returns immediately unless AMDKIIT_K2_CHECKS is set.
   ! The Gamma path does not reach this call.
   IF (.NOT. gamma_point) CALL k2_run_checks
 
+  CALL tm_start(TM_INIT_WFN)
   ! TASK: BANDS builds its own guess, one k point at a time (bands_run).
   IF (gamma_point) THEN
     CALL wfn_initialize_orb
@@ -291,7 +307,9 @@ SUBROUTINE initialize
   ! 5.14: empty bands on the k minimizer, after the guess so K3-0 still sees
   ! the occupied columns. The Gamma path does not reach this call.
   IF (.NOT. gamma_point .AND. task_option /= 'BANDS') CALL k_minimizer_bands
+  CALL tm_stop(TM_INIT_WFN)
 
+  CALL tm_start(TM_INIT_RESTART)
     IF (read_restart) THEN
     IF (TASK_OPTION.EQ.'GEOMETRY_OPTIMIZATION') THEN
       IF (gamma_point) THEN
@@ -314,6 +332,8 @@ SUBROUTINE initialize
       END IF
     ENDIF
   ENDIF
+
+  CALL tm_stop(TM_INIT_RESTART)
 
     IF(open_shell)THEN
     is_lsd_but_not=.FALSE.

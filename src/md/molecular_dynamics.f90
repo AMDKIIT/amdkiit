@@ -1,4 +1,5 @@
 MODULE molecular_dynamics
+  USE timers   ! timing report; no effect on results
 
 CONTAINS
 
@@ -103,6 +104,7 @@ ENDIF
 !-----------------------------------------------------------------------
 ! LOW LEVEL FORCE
 !-----------------------------------------------------------------------
+   CALL tm_start(TM_MD_INIT)   ! timing
    CALL wfn_extrapolate_init()
    IF (use_mts) CALL set_mts_level('LOW')
    if(use_ace)status_ace=.true. !SM
@@ -141,6 +143,7 @@ ENDIF
       mts_n = mts_timestep_factor
       force = force_high*mts_n - force_low*(mts_n - 1)
    ENDIF
+   CALL tm_stop(TM_MD_INIT)   ! timing
 !############################## FORCE CALCULATION (INITIALIZATION) ##############################
 !   CALL wfn_opt(imd)
 !   CALL MPI_GlobSumR2(force,3*NA_MAX*sp_t)
@@ -181,6 +184,7 @@ ENDIF
      DO loopimd=minmd,maxmd
 
      CALL cpu_time(tcpu0)
+     CALL tm_start(TM_MD_STEP)   ! timing
 
      imd=imd+1
 
@@ -209,13 +213,18 @@ ENDIF
      ELSE
        CALL k_restart_ortho()
      END IF
+     CALL tm_start(TM_MD_ELEC)   ! timing
 
      IF (use_mts) CALL set_mts_level('LOW')
      if(use_ace)status_ace=.true.
      IF (use_mts) THEN
-       CALL wfn_extrapolate_predict('LOW')
+       CALL tm_start(TM_MD_EXTRAP)
+     CALL wfn_extrapolate_predict('LOW')
+     CALL tm_stop(TM_MD_EXTRAP)
      ELSE
-       CALL wfn_extrapolate_predict('ONE')
+       CALL tm_start(TM_MD_EXTRAP)
+     CALL wfn_extrapolate_predict('ONE')
+     CALL tm_stop(TM_MD_EXTRAP)
      END IF
      IF (dav%solver == 'davidson') THEN
        CALL scf_davidson_md(imd)
@@ -227,9 +236,13 @@ ENDIF
        END IF
      END IF
      IF (use_mts) THEN
-       CALL wfn_extrapolate_store('LOW')
+       CALL tm_start(TM_MD_EXTRAP)
+     CALL wfn_extrapolate_store('LOW')
+     CALL tm_stop(TM_MD_EXTRAP)
      ELSE
-       CALL wfn_extrapolate_store('ONE')
+       CALL tm_start(TM_MD_EXTRAP)
+     CALL wfn_extrapolate_store('ONE')
+     CALL tm_stop(TM_MD_EXTRAP)
      END IF
      CALL MPI_GlobSumR2(force,3*NA_MAX*sp_t)
 
@@ -239,7 +252,9 @@ ENDIF
         IF (mts_large_step) THEN
            CALL set_mts_level('HIGH')
            if(use_ace)status_ace=.false. !SM
-           CALL wfn_extrapolate_predict('HIGH')
+           CALL tm_start(TM_MD_EXTRAP)
+     CALL wfn_extrapolate_predict('HIGH')
+     CALL tm_stop(TM_MD_EXTRAP)
            IF (dav%solver == 'davidson') THEN
              CALL scf_davidson_md(imd)
            ELSE
@@ -249,7 +264,9 @@ ENDIF
                CALL wfn_opt_k(imd)
              END IF
            END IF
-           CALL wfn_extrapolate_store('HIGH')
+           CALL tm_start(TM_MD_EXTRAP)
+     CALL wfn_extrapolate_store('HIGH')
+     CALL tm_stop(TM_MD_EXTRAP)
            CALL MPI_GlobSumR2(force,3*NA_MAX*sp_t)
            force_high = force
            mts_n = mts_timestep_factor
@@ -258,6 +275,7 @@ ENDIF
            force = force_low
         ENDIF
      ENDIF
+     CALL tm_stop(TM_MD_ELEC)   ! timing
 !###################### FORCE CALCULATION #######################!
 
      IF(md%use_sinr)THEN
@@ -278,6 +296,7 @@ ENDIF
      CALL cpu_time(tcpu1)
     
      !print*,"TEMP=",TEMP_inst
+     CALL tm_start(TM_MD_IO)   ! timing
      IF(ionode)THEN
         CALL write_md_force(atco,force)
         CALL write_md_info(imd,temp_inst,atpe,atte,tcpu1-tcpu0)
@@ -285,6 +304,9 @@ ENDIF
         CALL write_md_energy(imd,temp_inst,atpe,atte,tcpu1-tcpu0)
         IF(md%use_sinr)CALL write_md_sinr(imd,v1_sinr,v2_sinr,esinr) !IF SINR
      ENDIF
+     CALL tm_stop(TM_MD_IO)   ! timing
+     CALL tm_stop(TM_MD_STEP)   ! timing
+     CALL tm_lap(TM_MD_STEP, imd)   ! timing trace (level 3)
    ENDDO !MD_LOOP
 
    CALL wfn_extrapolate_free()

@@ -117,4 +117,8 @@ MODULE run_control
   LOGICAL       :: read_restart         
   INTEGER       :: restart_read_slot     
   REAL(KIND=DP) :: program_start_time
+
+  ! TIMING block (timing report at the end of the run)
+  INTEGER :: timing_level = 1                  ! 0 off, 1 phases, 2 kernels, 3 trace
+  CHARACTER(LEN=256) :: timing_file = ''       ! CSV file name, blank = none
 END MODULE run_control

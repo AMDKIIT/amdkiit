@@ -3,6 +3,7 @@
 ! Local potential assembly follows CPMD.
 ! -----------------------------------------------------------------------------
 MODULE potential
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   contains
 
   SUBROUTINE eval_pot
@@ -19,6 +20,7 @@ MODULE potential
   COMPLEX*16 VTEMP(NGRHO_l,nspin_den)  
   COMPLEX(KIND=dp), DIMENSION(:), POINTER :: work
 
+  CALL tm_start(TM_EVAL_POT)   ! timing
   ALLOCATE(WORK(MAX_FFT))
   IF (ASSOCIATED(V_POT)) DEALLOCATE(V_POT)
   ALLOCATE(V_POT(MAX_FFT,nspin_den))
@@ -50,5 +52,6 @@ MODULE potential
     if(open_shell.and.nspin_den.eq.2)v_pot(ig,2)=v_pot(ig,1)
   enddo
   DEALLOCATE(WORK)
+  CALL tm_stop(TM_EVAL_POT)   ! timing
   END SUBROUTINE
 END MODULE potential

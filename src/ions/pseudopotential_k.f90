@@ -13,6 +13,7 @@
 ! Spec sections: 5.4, section 6.
 ! -----------------------------------------------------------------------------
 MODULE pseudopotential_k
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   USE kpoint_types
   IMPLICIT NONE
@@ -190,6 +191,7 @@ CONTAINS
     INTEGER :: is, iv, nch, nat, nloc, nproj, isa0
     COMPLEX(dp), ALLOCATABLE :: beta(:, :), block(:, :)
 
+  CALL tm_start(TM_K_PROJECT)   ! timing
     IF (l_upf) THEN
       nproj = upf_nghmax
     ELSE
@@ -223,6 +225,7 @@ CONTAINS
     END DO
     CALL MPI_GlobSumC2(proj, SIZE(proj))
     beta_psi_k = proj
+  CALL tm_stop(TM_K_PROJECT)   ! timing
   END SUBROUTINE k_project
 
   ! Cartesian G of a slot. +G from the half-sphere list, -G is its negative.

@@ -9,6 +9,7 @@
 ! Date: 2026-11-10 (Davidson Phase 5)
 ! -----------------------------------------------------------------------------
 MODULE scf_davidson_mod
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -58,7 +59,8 @@ CONTAINS
     LOGICAL :: first_retry, do_forces, redo
     REAL(dp) :: gap
 
-    CALL cpu_time(t0)
+  CALL tm_start(TM_SCF_DAV)   ! timing
+    t0 = tm_wtime()
     CALL scf_guards()
 
     npw = ngpw_l
@@ -197,7 +199,7 @@ CONTAINS
       END IF
     END IF
 
-    CALL cpu_time(t1)
+    t1 = tm_wtime()
     wall = t1 - t0
     IF (ionode) THEN
       WRITE(6,'(A)') '---- Davidson SCF summary ----'
@@ -219,6 +221,7 @@ CONTAINS
 
     DEALLOCATE(kin, h_diag, eps, psi, rho_in, rho_out_g)
 
+  CALL tm_stop(TM_SCF_DAV)   ! timing
   CONTAINS
 
     SUBROUTINE scf_guards()

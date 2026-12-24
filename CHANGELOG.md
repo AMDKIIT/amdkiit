@@ -3,6 +3,23 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Timing report at the end of every run: wall-clock time in seconds and the
+  number of calls of the main phases and operations, averaged over the MPI
+  ranks, with the load imbalance across ranks. It lists the ten most expensive
+  sections and the call tree, with each section below its caller. The
+  optional `TIMING` block sets the detail (`LEVEL`: 0 off, 1 default, 2
+  kernels and communication, 3 per-iteration trace) and an optional CSV file
+  (`FILE`). Results are unchanged.
+
+### Changed
+
+- `Elapsed Time` and the times printed by the Davidson solver are wall-clock
+  times. They were CPU times.
+
 ## [2.0.2] - 2026-12-21
 
 Three errors in multi-species runs are fixed. They are in all earlier versions,

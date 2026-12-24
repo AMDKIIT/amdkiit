@@ -11,6 +11,7 @@
 ! Date: 2026-11-10 (Davidson Phase 5)
 ! -----------------------------------------------------------------------------
 MODULE density_mix
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -56,6 +57,7 @@ CONTAINS
     REAL(dp) :: shift, amax
     LOGICAL :: use_pulay
 
+  CALL tm_start(TM_DENSITY_MIX)   ! timing
     ALLOCATE(F(ng), rho_opt(ng), F_opt(ng))
     F = rho_out(1:ng) - rho_in(1:ng)
 
@@ -75,6 +77,7 @@ CONTAINS
     IF (.NOT. use_pulay) THEN
       CALL linear_step(rho_in, F)
       DEALLOCATE(F, rho_opt, F_opt)
+  CALL tm_stop(TM_DENSITY_MIX)   ! timing
       RETURN
     END IF
 
@@ -109,6 +112,7 @@ CONTAINS
     IF (info /= 0) THEN
       CALL linear_step(rho_in, F)
       DEALLOCATE(F, rho_opt, F_opt, A, b, gamma)
+  CALL tm_stop(TM_DENSITY_MIX)   ! timing
       RETURN
     END IF
 
@@ -121,6 +125,7 @@ CONTAINS
     CALL apply_kerker(F_opt)
     rho_in(1:ng) = rho_opt + alpha * F_opt
     DEALLOCATE(F, rho_opt, F_opt, A, b, gamma)
+  CALL tm_stop(TM_DENSITY_MIX)   ! timing
   END SUBROUTINE density_mix_step
 
   SUBROUTINE linear_step(rho_in, F)

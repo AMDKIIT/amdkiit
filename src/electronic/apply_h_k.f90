@@ -12,6 +12,7 @@
 ! Spec sections: 5.2, 5.3, 5.4.
 ! -----------------------------------------------------------------------------
 MODULE apply_h_k_mod
+  USE timers   ! timing report (tm_start/tm_stop); no effect on results
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
@@ -56,6 +57,7 @@ CONTAINS
     INTEGER :: ivec, m, nloc, ir
     REAL(dp) :: tkin
 
+  CALL tm_start(TM_APPLY_H_K)   ! timing
     IF (nvec < 1) THEN
       WRITE(6, '(A)') 'apply_H_k: nvec < 1'
       STOP
@@ -97,6 +99,7 @@ CONTAINS
       CALL add_nl_kb(ik, nvec, proj, hpsi_out)
     END IF
     DEALLOCATE(proj)
+  CALL tm_stop(TM_APPLY_H_K)   ! timing
   END SUBROUTINE apply_H_k
 
   !==========================================================================
