@@ -61,6 +61,7 @@ CONTAINS
     USE run_control, ONLY: CONVWF, gopt, restart_freq, &
          TASK_OPTION, tfor, wf_opt, write_restart
     USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop
+    USE scf_status, ONLY: scf_report
     USE total_energy, ONLY: e_sr
     USE nuclear_grad, ONLY: local_pp_forces
     USE nuclear_grad_k, ONLY: nl_forces_k
@@ -208,6 +209,8 @@ CONTAINS
         END IF
       END IF
     END DO
+
+    IF (.NOT. maxruntime_stop) CALL scf_report(CONVWF, MIN(i, wf_opt%max_step))
 
     IF (use_ace .AND. ionode) THEN
       IF (k7_time_ace > 0.0_dp) THEN

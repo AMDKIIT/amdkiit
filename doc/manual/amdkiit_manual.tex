@@ -794,7 +794,10 @@ Algorithm of the direct minimizer.
 \end{keyword}
 
 \begin{keyword}{WF-MAX}{MAX\_STEPS}{integer}{800}{\Avail}
-Maximum number of electronic iterations of the direct minimizer.
+Maximum number of electronic iterations of the direct minimizer. If it is
+reached before convergence, the output contains \texttt{WARNING: SCF NOT
+CONVERGED}. In geometry optimization and MD the run goes on, but the forces of
+that step are not accurate: increase \texttt{MAX\_STEPS} and repeat the run.
 \end{keyword}
 
 \begin{keyword}{WF-GRAD}{GRAD\_CUTOFF}{real (Hartree)}{$1.0\times10^{-7}$}{\Avail}

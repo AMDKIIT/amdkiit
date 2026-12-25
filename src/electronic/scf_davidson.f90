@@ -31,6 +31,7 @@ CONTAINS
   ! Purpose: Spec §6.4 SCF with Pulay mixing and adaptive ethr at Gamma.
   !==========================================================================
     USE parallel_env, ONLY: ionode, n_cp_grps
+    USE scf_status, ONLY: scf_report
     USE run_control, ONLY: scf_converged, dav, TASK_OPTION, read_restart, tfor
     USE cell_types, ONLY: g0_stat, g0_ip, gamma_point, hg, ngpw_l, ngrho_l, &
          twopibya2, cell_volume
@@ -220,6 +221,7 @@ CONTAINS
       CALL dav_timer_report()
       WRITE(6,'(A)') '==== End Davidson SCF ===='
     END IF
+    IF (.NOT. maxruntime_stop) CALL scf_report(scf_converged, nscf_done)
 
     DEALLOCATE(kin, h_diag, eps, psi, rho_in, rho_out_g)
 

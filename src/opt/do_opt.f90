@@ -128,6 +128,7 @@ subroutine wfn_opt(geo_step)
   USE restart_write_mod
   USE apply_h_mod, ONLY: apply_H, scale_hpsi_to_grad
   USE davidson_validate, ONLY: davidson_fixed_pot_validate
+  USE scf_status, ONLY: scf_report
 
   implicit NONE
   INTEGER :: i
@@ -195,6 +196,11 @@ subroutine wfn_opt(geo_step)
   CALL e_total
   CALL FORCES
   CALL CHK_TFOR(I,gmax)
+  ! CHK_TFOR asks for forces only close to convergence. The last step always
+  ! computes them, or an SCF that ends at MAX_STEPS would leave them at zero
+  ! (or, in MD, at those of the previous step).
+  IF (I == wf_opt%max_step .AND. (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .OR. &
+       TASK_OPTION == 'MOLECULAR_DYNAMICS')) tfor = .TRUE.
   if(tfor) then
   CALL E_SR
   CALL local_pp_forces!(force)
@@ -299,6 +305,7 @@ subroutine wfn_opt(geo_step)
   ENDDO
   DEALlOCATE(dir_prev)
   101 CONTINUE
+  IF (.NOT. maxruntime_stop) CALL scf_report(CONVWF, MIN(I, wf_opt%max_step))
     !//===========================================================
   !//  RESTART: write final state on normal completion of the
   !//  SCF loop -- covers both exit paths (converged early via
@@ -405,7 +412,7 @@ subroutine geom_opt_lbfgs
   USE max_parameter_pp
   USE constants
   USE parallel_env, ONLY: IONODE, debug
-  USE run_control, ONLY: TASK_OPTION, write_restart, restart_freq, geo_opt
+  USE run_control, ONLY: TASK_OPTION, write_restart, restart_freq, geo_opt, scf_converged
   USE cell_types, ONLY: gamma_point
   USE electronic_state, ONLY: etotal, orb
   USE ions_types, ONLY: atom_t, force, NA_MAX, sp_t, ATCO, eigr, eigrxrhos, eigrxvps, eigr_pw
@@ -500,6 +507,10 @@ subroutine geom_opt_lbfgs
           first_pass=.FALSE.
           gnorm = DSQRT(DDOT(3*atom_t,g0,1,g0,1))
           IF (gnorm <= geo_opt%g_cutoff) THEN
+            IF (.NOT. scf_converged) THEN
+              CALL geo_unconfirmed(gnorm)
+              GO TO 50
+            ENDIF
             IF(IONODE)THEN
               WRITE(6,"(A)")repeat("*", 93)
               WRITE(6,"(A,1PE12.4,A,1PE12.4)") " INITIAL GEOMETRY ALREADY CONVERGED: GNORM = ", &
@@ -514,6 +525,8 @@ subroutine geom_opt_lbfgs
         CALL LBFGS(3*atom_t,M,X0,etotal,G0,DIAGCO,DIAG,IPRINT,geo_opt%g_cutoff,XTOL,W,IFLAG,i_opt)
         IF(IFLAG.LE.0) THEN
           CALL tm_stop(TM_GEO_UPDATE)   ! timing
+          IF (IFLAG == 0 .AND. .NOT. scf_converged) &
+               CALL geo_unconfirmed(DSQRT(DDOT(3*atom_t,g0,1,g0,1)))
           GO TO 50
         END IF
         CALL cpu_time(g_end)
@@ -551,4 +564,20 @@ subroutine geom_opt_lbfgs
   !//===========================================================
   deallocate(atco,x0,g0,diag,w)
 end subroutine geom_opt_lbfgs
+
+! The forces are below GRAD_CUTOFF but belong to an unconverged SCF, so the
+! geometry must not be reported as converged. L-BFGS cannot go on from here:
+! its first step divides by the norm of the forces.
+subroutine geo_unconfirmed(gnorm)
+  USE kinds, ONLY: dp
+  USE parallel_env, ONLY: ionode
+  IMPLICIT NONE
+  REAL(KIND=dp), INTENT(IN) :: gnorm
+  IF (.NOT. ionode) RETURN
+  WRITE(6,"(A)")repeat("*", 93)
+  WRITE(6,"(A,1PE12.4)") " WARNING: GEOMETRY NOT CONFIRMED AS CONVERGED. GNORM = ", gnorm
+  WRITE(6,"(A)") " The forces are below GRAD_CUTOFF, but the SCF is not converged. Allow more SCF"
+  WRITE(6,"(A)") " steps and run again from this geometry."
+  WRITE(6,"(A)")repeat("*", 93)
+end subroutine geo_unconfirmed
 END MODULE do_opt
