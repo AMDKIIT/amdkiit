@@ -101,7 +101,7 @@ CONTAINS
   SUBROUTINE scf_davidson_k(geo_step)
     USE kpoint_types, ONLY: orb_k, hgk, ngk_l, ngkx_l, nkpt
     USE parallel_env, ONLY: ionode, n_cp_grps
-    USE run_control, ONLY: scf_converged, dav, read_restart, TASK_OPTION, tfor
+    USE run_control, ONLY: scf_converged, dav, read_restart, TASK_OPTION, tfor, task_needs_forces
     USE cell_types, ONLY: g0_stat, g0_ip, hg, ngrho_l, twopibya2, cell_volume
     USE electronic_state, ONLY: etotal, hfx_scale, open_shell, &
          nspin_den, nstate, rho_g, tn_velec
@@ -338,7 +338,8 @@ CONTAINS
     CALL pp_energy_k
     CALL e_total_k
     ! e_total_k calls e_sr and zeroes force. The force pieces follow that call.
-    IF (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .AND. .NOT. maxruntime_stop) THEN
+    IF (task_needs_forces() .AND. TASK_OPTION /= 'MOLECULAR_DYNAMICS' .AND. &
+         .NOT. maxruntime_stop) THEN
       tfor = .TRUE.
       CALL e_sr
       CALL local_pp_forces

@@ -32,7 +32,7 @@ CONTAINS
   !==========================================================================
     USE parallel_env, ONLY: ionode, n_cp_grps
     USE scf_status, ONLY: scf_report
-    USE run_control, ONLY: scf_converged, dav, TASK_OPTION, read_restart, tfor
+    USE run_control, ONLY: scf_converged, dav, TASK_OPTION, read_restart, tfor, task_needs_forces
     USE cell_types, ONLY: g0_stat, g0_ip, gamma_point, hg, ngpw_l, ngrho_l, &
          twopibya2, cell_volume
     USE electronic_state, ONLY: orb, nstate, occ, rho, rho_g, V_POT, &
@@ -190,7 +190,8 @@ CONTAINS
     CALL pp_energy
     CALL e_total
 
-    do_forces = (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .AND. .NOT. maxruntime_stop)
+    do_forces = (task_needs_forces() .AND. TASK_OPTION /= 'MOLECULAR_DYNAMICS' .AND. &
+         .NOT. maxruntime_stop)
     IF (do_forces) THEN
       tfor = .TRUE.
       CALL e_sr
@@ -247,7 +248,8 @@ CONTAINS
         STOP
       END IF
       IF (TASK_OPTION /= 'WAVEFUNCTION_OPTIMIZATION' .AND. &
-          TASK_OPTION /= 'GEOMETRY_OPTIMIZATION') THEN
+          TASK_OPTION /= 'GEOMETRY_OPTIMIZATION' .AND. &
+          TASK_OPTION /= 'CELL_OPTIMIZATION') THEN
         IF (ionode) WRITE(6,'(A)') 'scf_davidson: not available for this TASK'
         STOP
       END IF

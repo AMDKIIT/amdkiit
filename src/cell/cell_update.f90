@@ -172,6 +172,14 @@ CONTAINS
       END DO
     END IF
 
+    ! Form factors interpolate the radial tables. Stop here, before that,
+    ! when a fixed plane wave has moved past the table.
+    IF (.NOT. cell_basis_is_valid()) THEN
+      WRITE(6, '(A)') &
+           'Cell optimization: the cell left the plane-wave margin. Basis rebuild is not implemented yet'
+      STOP
+    END IF
+
     IF (l_upf) THEN
       CALL form_factor_upf()
     ELSE
@@ -318,23 +326,30 @@ CONTAINS
   ! cell_basis_is_valid
   !==========================================================================
   LOGICAL FUNCTION cell_basis_is_valid()
-    USE cell_types, ONLY: Gcutoff, hg, ngrho_l, gamma_point
+    USE cell_types, ONLY: Gcutoff, hg, ngrho_l, ngpw_l, gamma_point
     USE kpoint_types, ONLY: hgk, ngk_l, nkpt
     USE mympi, ONLY: MPI_GlobMaxR2s
-    REAL(KIND=dp) :: hmax
+    REAL(KIND=dp) :: h_rho, h_pw
     INTEGER :: ik, m
 
-    hmax = 0.0_dp
-    IF (ngrho_l > 0) hmax = MAXVAL(hg(1:ngrho_l))
+    ! Density G vectors use the density tables. The wave-function set is the
+    ! first ngpw_l local vectors, fixed with the Miller indices.
+    h_rho = 0.0_dp
+    h_pw = 0.0_dp
+    IF (ngrho_l > 0) h_rho = MAXVAL(hg(1:ngrho_l))
+    IF (ngpw_l > 0) h_pw = MAXVAL(hg(1:ngpw_l))
     IF (.NOT. gamma_point) THEN
       DO ik = 1, nkpt
         DO m = 1, ngk_l(ik)
-          hmax = MAX(hmax, hgk(m, ik))
+          h_pw = MAX(h_pw, hgk(m, ik))
         END DO
       END DO
     END IF
-    CALL MPI_GlobMaxR2s(hmax)
-    cell_basis_is_valid = (hmax <= cell_opt%basis_margin * Gcutoff%rho + 1.0e-8_dp)
+    CALL MPI_GlobMaxR2s(h_rho)
+    CALL MPI_GlobMaxR2s(h_pw)
+    cell_basis_is_valid = &
+         (h_rho <= cell_opt%basis_margin * Gcutoff%rho + 1.0e-8_dp) .AND. &
+         (h_pw <= cell_opt%basis_margin * Gcutoff%pw + 1.0e-8_dp)
   END FUNCTION cell_basis_is_valid
 
 END MODULE cell_update

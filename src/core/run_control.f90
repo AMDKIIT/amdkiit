@@ -121,4 +121,17 @@ MODULE run_control
   ! TIMING block (timing report at the end of the run)
   INTEGER :: timing_level = 1                  ! 0 off, 1 phases, 2 kernels, 3 trace
   CHARACTER(LEN=256) :: timing_file = ''       ! CSV file name, blank = none
+
+  ! OUTPUT: STRESS. Print the stress once, after a finished task.
+  LOGICAL :: stress_output = .FALSE.
+
+CONTAINS
+
+  ! Tasks that need the ionic forces after the electronic step.
+  LOGICAL FUNCTION task_needs_forces()
+    task_needs_forces = (task_option == 'GEOMETRY_OPTIMIZATION') .OR. &
+         (task_option == 'MOLECULAR_DYNAMICS') .OR. &
+         (task_option == 'CELL_OPTIMIZATION')
+  END FUNCTION task_needs_forces
+
 END MODULE run_control
