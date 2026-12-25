@@ -112,6 +112,15 @@
   {"case": "dos_o2", "np": 1, "groups": 1},
   {"case": "dos_o2", "np": 2, "groups": 2},
   {"case": "tisih6_upf", "np": 2, "groups": 1},
-  {"case": "sih6_odd", "np": 1, "groups": 1}
+  {"case": "sih6_odd", "np": 1, "groups": 1},
+  {"case": "si_cell_lda", "np": 1, "groups": 1},
+  {"case": "si_cell_lda", "np": 2, "groups": 1},
+  {"case": "si_cell_upf", "np": 1, "groups": 1},
+  {"case": "h2o_cell_lda", "np": 1, "groups": 1},
+  {"case": "o2_cell_triplet", "np": 1, "groups": 1},
+  {"case": "si_cell_pbe0", "np": 1, "groups": 1},
+  {"case": "si_cell_pbe0_ace", "np": 1, "groups": 1},
+  {"case": "si_cell_k", "np": 1, "groups": 1},
+  {"case": "si_lda_stress", "np": 1, "groups": 1}
  ]
 }

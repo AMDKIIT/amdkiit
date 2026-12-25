@@ -531,7 +531,8 @@ standard output & Input echo, setup, iteration history, energies, forces, timing
 \texttt{DOS.dat} & \texttt{BANDS} with \kwref{BD-DOS}{DOS}: energy (eV), density of states (states/eV), number of electrons below that energy. \\
 \texttt{PDOS.dat}, \texttt{PDOS\_atoms.dat} & \texttt{BANDS} with \kwref{BD-PDOS}{PDOS}: density of states per species and shell, and per atomic orbital. \\
 \texttt{rho\_spin.cube} & Spin density (\kwref{OUT-DENS}{PRINT\_DENSITY}; see restrictions). \\
-\texttt{RESTART\_WF/}, \texttt{RESTART\_GEO/} & Restart files (\blockref{RESTART}{RESTART} block). \\
+\texttt{CELL\_OPT.xyz} & Cell-optimization trajectory, lattice and positions in \AA{}ngstrom. \\
+\texttt{RESTART\_WF/}, \texttt{RESTART\_GEO/}, \texttt{RESTART\_CELL.<slot>} & Restart files (\blockref{RESTART}{RESTART} block). \\
 \texttt{energy.dat} & Energy components, when \kwref{OUT-DEBUG}{DEBUG} is true. \\
 \bottomrule
 \end{tabularx}
@@ -592,6 +593,14 @@ Block & Keyword & Default & Status \\
             & \kwref{GEO-MAX}{MAX\_STEPS} & 100 & \Avail \\
             & \kwref{GEO-GRAD}{GRAD\_CUTOFF} & $10^{-3}$ & \Avail \\
 \midrule
+\blockref{OPT}{OPTIMIZATION/CELL} & \kwref{CELL-DOF}{CELL\_DOF} & \texttt{ALL} & \Avail \\
+            & \kwref{CELL-P}{PRESSURE} & 0 & \Avail \\
+            & \kwref{CELL-MAX}{MAX\_STEPS} & 100 & \Avail \\
+            & \kwref{CELL-FORCE}{FORCE\_CUTOFF} & $3\times10^{-4}$ & \Avail \\
+            & \kwref{CELL-STRESS}{STRESS\_CUTOFF} & 0.05 & \Avail \\
+            & \kwref{CELL-BASIS}{MAX\_BASIS} & 5 & \Avail \\
+            & \kwref{CELL-PULAY}{PULAY\_CORRECTION} & false & \Avail \\
+\midrule
 \blockref{DYN}{DYNAMICS} & \kwref{MD-TEMP}{TEMPERATURE} & Req. & \Avail \\
             & \kwref{MD-MAX}{MAX\_STEPS} & Req. & \Avail \\
             & \kwref{MD-DT}{TIMESTEP} & Req. & \Avail \\
@@ -638,6 +647,7 @@ Block & Keyword & Default & Status \\
 \blockref{OUTPUT}{OUTPUT} & \kwref{OUT-DEBUG}{DEBUG} & false & \Avail \\
             & \kwref{OUT-DENS}{PRINT\_DENSITY} & false & \Partial \\
             & \kwref{OUT-WDENS}{WRITE\_DENSITY} & false & \Avail \\
+            & \kwref{OUT-STRESS}{STRESS} & false & \Avail \\
 \midrule
 \blockref{TIMING}{TIMING} & \kwref{TM-LEVEL}{LEVEL} & 1 & \Avail \\
             & \kwref{TM-FILE}{FILE} & none & \Avail \\
@@ -675,13 +685,16 @@ Selects the type of calculation.
 \item[GEOMETRY\_OPTIMIZATION] \Avail\\
   Relax the nuclear positions. Needs the \texttt{GEOMETRY} sub-block of
   \blockref{OPT}{OPTIMIZATION}, with \kwref{GEO-MIN}{MINIMIZER}\texttt{: LBFGS}.
+\item[CELL\_OPTIMIZATION] \Avail\\
+  Relax the atoms and the cell together. Needs the \texttt{CELL} sub-block of
+  \blockref{OPT}{OPTIMIZATION}.
 \item[MOLECULAR\_DYNAMICS] \Avail\\
   Born--Oppenheimer molecular dynamics. Needs the \blockref{DYN}{DYNAMICS} block.
 \item[BANDS] \Avail\\
   Band energies at the $k$ points of the \blockref{KPOINTS}{KPOINTS} block, in the
   fixed potential of a converged density. See the \blockref{BANDS}{BANDS} block.
 \item[CAR\_PARRINELLO, other tasks] \NotAvail\\
-  Car--Parrinello MD, cell optimization, vibrational analysis and
+  Car--Parrinello MD, vibrational analysis and
   property calculations are not implemented. Any other value stops the run.
 \end{options}
 \end{keyword}
@@ -764,8 +777,9 @@ smearing are \NotAvail.
 \section{\texttt{OPTIMIZATION} block}
 \hypertarget{blk:OPT}{}
 %% ---------------------------------------------------------------------
-Contains the sub-block \texttt{WAVEFUNCTION} (always) and \texttt{GEOMETRY}
-(for \texttt{GEOMETRY\_OPTIMIZATION}). In molecular dynamics the
+Contains the sub-block \texttt{WAVEFUNCTION} (always), \texttt{GEOMETRY}
+(for \texttt{GEOMETRY\_OPTIMIZATION}) and \texttt{CELL}
+(for \texttt{CELL\_OPTIMIZATION}). In molecular dynamics the
 \texttt{WAVEFUNCTION} settings control the electronic optimization at every MD step.
 
 \begin{lstlisting}[language=yaml]
@@ -902,6 +916,66 @@ Maximum number of geometry steps.
 
 \begin{keyword}{GEO-GRAD}{GRAD\_CUTOFF}{real (Hartree/bohr)}{$1.0\times10^{-3}$ ($10^{-4}$ if the whole \texttt{OPTIMIZATION} block is absent)}{\Avail}
 Convergence threshold on the largest nuclear force component.
+\end{keyword}
+
+\subsection{\texttt{CELL} sub-block}
+
+Read for \texttt{TASK: CELL\_OPTIMIZATION}. The atoms and the lattice are
+relaxed together by stabilized quasi-Newton steps. The stress is the analytic
+derivative of the energy at fixed plane-wave coefficients. A step is converged
+when the largest force component is below \texttt{FORCE\_CUTOFF}, the stress
+is within \texttt{STRESS\_CUTOFF} of the target, and the SCF of that step
+converged. An unconverged SCF stops the run.
+
+The plane-wave set stays fixed during the steps of one basis. When that basis
+has converged, or when a step would pass the radial-table margin, the program
+builds a new set at the input cutoff and continues. The run finishes when the
+first point of a new basis is already converged, or when \texttt{MAX\_BASIS}
+sets have been used.
+
+The trajectory is \texttt{CELL\_OPT.xyz}, in \AA{}ngstrom, with the lattice in
+the extended XYZ comment line. With \texttt{RESTART/WRITE}, the cell, the
+reference lattice of the scaled variables and the optimizer history are written
+to \texttt{RESTART\_CELL.<slot>}, and the orbitals to \texttt{RESTART\_GEO/}.
+
+Charged cells, meta-GGA functionals and range-separated hybrids stop the run.
+
+\begin{keyword}{CELL-DOF}{CELL\_DOF}{string}{\texttt{ALL}}{\Avail}
+\begin{options}
+\item[ALL] \Avail{} All lattice degrees of freedom.
+\item[VOLUME] \Avail{} The cell may only scale. The shape stays fixed.
+\item[SHAPE] \Avail{} The volume stays fixed.
+\item[AXES] \Avail{} Each lattice vector may only change its length.
+\end{options}
+\end{keyword}
+
+\begin{keyword}{CELL-P}{PRESSURE}{real (GPa)}{0}{\Avail}
+External pressure. The minimized quantity is the enthalpy $E + P\Omega$.
+\end{keyword}
+
+\begin{keyword}{CELL-MAX}{MAX\_STEPS}{integer}{100}{\Avail}
+Maximum number of cell steps on one plane-wave basis.
+\end{keyword}
+
+\begin{keyword}{CELL-FORCE}{FORCE\_CUTOFF}{real (Hartree/bohr)}{$3.0\times10^{-4}$}{\Avail}
+Convergence threshold on the largest nuclear force component.
+\end{keyword}
+
+\begin{keyword}{CELL-STRESS}{STRESS\_CUTOFF}{real (GPa)}{0.05}{\Avail}
+Convergence threshold on the largest stress component, after the target
+pressure is subtracted. For \texttt{VOLUME} the threshold applies to the
+pressure.
+\end{keyword}
+
+\begin{keyword}{CELL-BASIS}{MAX\_BASIS}{integer}{5}{\Avail}
+Maximum number of plane-wave sets, including the set of the input cell.
+\end{keyword}
+
+\begin{keyword}{CELL-PULAY}{PULAY\_CORRECTION}{logical}{\texttt{false}}{\Avail}
+Add an estimate of the Pulay stress to the diagonal of the stress tensor.
+The estimate comes from the energy change when the outer shell of the present
+plane waves is removed. It reduces the number of basis rebuilds. It is not
+used by default.
 \end{keyword}
 
 %% ---------------------------------------------------------------------
@@ -1254,6 +1328,13 @@ depend on the number of MPI ranks or on the $k$ points. A warning is printed whe
 the SCF did not reach its tolerance.
 \end{keyword}
 
+\begin{keyword}{OUT-STRESS}{STRESS}{logical}{\texttt{false}}{\Avail}
+Print the stress tensor and the pressure at the end of the run. A cell
+optimization already prints the stress at every step. \texttt{BANDS} stops.
+The stress is not available for a charged cell, a meta-GGA, or a
+range-separated hybrid.
+\end{keyword}
+
 %% ---------------------------------------------------------------------
 \section{\texttt{BANDS} block}
 \hypertarget{blk:BANDS}{}
@@ -1349,7 +1430,8 @@ spin with fewer electrons.
 \hypertarget{blk:RESTART}{}
 %% ---------------------------------------------------------------------
 Optional. Restart files are written to \texttt{RESTART\_WF/} (wavefunction
-optimization and MD) or \texttt{RESTART\_GEO/} (geometry optimization), and can
+optimization and MD) or \texttt{RESTART\_GEO/} (geometry optimization). A cell
+optimization also writes \texttt{RESTART\_CELL.<slot>}. The files can
 be read back with a different number of MPI ranks.
 
 \begin{lstlisting}[language=yaml]
@@ -1367,7 +1449,9 @@ Write restart files.
 
 \begin{keyword}{RS-READ}{READ}{logical}{\texttt{false}}{\Partial}
 Start from restart files. For wavefunction optimization and MD the orbitals are
-read; for geometry optimization the coordinates and orbitals are read.
+read; for geometry optimization the coordinates and orbitals are read; for cell
+optimization the cell, the coordinates, the orbitals and the optimizer history
+are read.
 Restarting an MD trajectory with its velocities and thermostat variables is
 \NotAvail{} (an MD restart re-initializes the velocities).
 $\Gamma$ and $k$-point restart files are not interchangeable.
@@ -1375,9 +1459,9 @@ $\Gamma$ and $k$-point restart files are not interchangeable.
 
 \begin{keyword}{RS-STORE}{STORE}{integer}{0}{\Avail}
 Write a restart every \texttt{STORE} steps: iterations of the conjugate-gradient
-wavefunction optimization, or steps of the geometry optimization. \texttt{0}:
-only at the end of the run. The Davidson wavefunction optimization and MD write
-the restart only at the end.
+wavefunction optimization, steps of the geometry optimization, or steps of the
+cell optimization. \texttt{0}: only at the end of the run. The Davidson
+wavefunction optimization and MD write the restart only at the end.
 \end{keyword}
 
 \begin{keyword}{RS-STORESC}{STORE\_SC}{integer}{0}{\Avail}
@@ -1403,6 +1487,8 @@ every \texttt{TASK} and needs \texttt{WRITE: true}, except for \texttt{BANDS}:
   \item Geometry optimization: stops after the current electronic iteration,
         also inside an SCF cycle, and writes the coordinates and the orbitals.
         L-BFGS starts with a new Hessian after the restart.
+  \item Cell optimization: stops after the current cell step and writes the
+        cell, the coordinates, the orbitals and the optimizer history.
   \item MD: finishes the current MD step and writes the orbitals. The last
         coordinates and velocities are in \texttt{MD\_TRAJECTORY.xyz}. To go on
         from there, copy the last coordinates to the coordinate file; the
@@ -1525,7 +1611,7 @@ Option & What happens / what to use instead \\
 \kwref{IN-UNIT}{UNIT}: crystal coordinates & Not available; use \texttt{ANGSTROM} or \texttt{BOHR}. \\
 \kwref{KP-UNIT}{UNIT} other than \texttt{CRYSTAL} & Run stops. \\
 \kwref{MD-THERMO}{THERMOSTAT} other than \texttt{SINR} & Run stops. \\
-\kwref{TASK}{TASK}: Car--Parrinello, cell optimization, other & Run stops. \\
+\kwref{TASK}{TASK}: Car--Parrinello, other & Run stops. \\
 \kwref{SYMMETRY}{SYMMETRY}: IBRAV 9, 10, 11, 13 & Not programmed; use \texttt{TRICLINIC}. \\
 \kwref{DFT-XC}{Meta-GGA, hybrid meta-GGA} & Not evaluated. \\
 \kwref{DFT-XC}{Range-separated hybrids} & Screened exchange kernel not implemented. \\
@@ -1592,6 +1678,24 @@ SPECIES:
 DFT:
   EXCHANGE: GGA_X_PBE
   CORRELATION: GGA_C_PBE
+\end{lstlisting}
+
+\section{Cell optimization}
+\begin{lstlisting}[language=yaml]
+TASK: CELL_OPTIMIZATION
+OPTIMIZATION:
+  WAVEFUNCTION:
+    MAX_STEPS: 300
+    GRAD_CUTOFF: 1.0e-6
+  CELL:
+    CELL_DOF: ALL
+    PRESSURE: 0.0
+    MAX_STEPS: 100
+    FORCE_CUTOFF: 3.0e-4
+    STRESS_CUTOFF: 0.05
+    MAX_BASIS: 5
+    PULAY_CORRECTION: false
+# ... CELL, INPUT, WAVEFUNCTION_CUTOFF, SPECIES, DFT as above
 \end{lstlisting}
 
 \section{Geometry optimization with L-BFGS and restart}

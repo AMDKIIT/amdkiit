@@ -55,6 +55,7 @@ CONTAINS
     USE do_opt, ONLY: electronic_step
     USE electronic_state, ONLY: etotal, orb, use_ace, status_ace
     USE ions_types, ONLY: atom_t, force, NA_MAX, sp_t, atco, atom_p_sp
+    USE nuclear_grad, ONLY: print_coordinate
     USE mympi, ONLY: MPI_GlobSumR2, MPI_RBcast
     USE parallel_env, ONLY: ionode
     USE restart_cell, ONLY: restart_cell_loaded, restart_take_geometry, restart_take_reference, &
@@ -69,7 +70,7 @@ CONTAINS
     INTEGER :: istep, is, ia, iat, nbasis, istep0, last_step
     REAL(KIND=dp) :: a_new(3, 3)
     REAL(KIND=dp) :: p_au, enthalpy, fmax, smax, pressure
-    REAL(KIND=dp), ALLOCATABLE :: x(:), g(:), frac(:, :)
+    REAL(KIND=dp), ALLOCATABLE :: x(:), g(:), frac(:, :), force_save(:, :, :)
     TYPE(sqnm_state) :: opt
     LOGICAL :: accepted, converged, checked, finished, fresh_basis
     CHARACTER(LEN=32) :: env
@@ -108,7 +109,7 @@ CONTAINS
       RETURN
     END IF
 
-    ALLOCATE(x(nvar), g(nvar), frac(3, atom_t))
+    ALLOCATE(x(nvar), g(nvar), frac(3, atom_t), force_save(3, NA_MAX, sp_t))
     CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
     converged = .FALSE.
     finished = .FALSE.
@@ -150,10 +151,15 @@ CONTAINS
         STOP
       END IF
       CALL MPI_GlobSumR2(force, 3 * NA_MAX * sp_t)
+      ! e_total, called by the stress, rebuilds the Ewald force and clears
+      ! the local and nonlocal parts. Keep the force of the electronic step.
+      force_save = force
       CALL stress_total()
       IF (cell_opt%pulay_correction) CALL stress_pulay_add()
+      force = force_save
       CALL stress_print()
       CALL cell_pack(x, g, p_au)
+      CALL print_coordinate(atco, force, NA_MAX, sp_t, atom_t, etotal, istep)
 
       fmax = 0.0_dp
       DO is = 1, sp_t
@@ -265,7 +271,7 @@ CONTAINS
         END DO
       END DO
     END IF
-    DEALLOCATE(x, g, frac)
+    DEALLOCATE(x, g, frac, force_save)
   END SUBROUTINE cell_optimize
 
   SUBROUTINE cell_checkpoint(istep, opt, a_ref, nbasis, fresh)
@@ -522,13 +528,16 @@ CONTAINS
     USE wfn_initialize, ONLY: ortho_gs
     REAL(KIND=dp), INTENT(IN) :: p_au
     REAL(KIND=dp) :: a_save(3, 3), a_new(3, 3), frac_save(3, atom_t), frac(3, atom_t)
+    REAL(KIND=dp) :: force_save(3, NA_MAX, sp_t)
     REAL(KIND=dp), ALLOCATABLE :: x(:), g(:), xp(:)
     REAL(KIND=dp) :: h, hp, hm, fd, err, worst
     INTEGER :: iv, ncheck, idx(6)
 
     CALL electronic_step(0)
     CALL MPI_GlobSumR2(force, 3 * NA_MAX * sp_t)
+    force_save = force
     CALL stress_total()
+    force = force_save
     ALLOCATE(x(nvar), g(nvar), xp(nvar))
     CALL cell_pack(x, g, p_au)
     a_save = a_cell

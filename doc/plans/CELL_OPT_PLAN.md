@@ -4,9 +4,8 @@ Branch `feature/cell_opt`, for a version after 2.0.4. New input: `TASK: CELL_OPT
 
 ## 1. Status
 
-The modules exist, compile and carry their equations, arguments and call sites as comments. **They contain
-no working code yet.** Every routine stops with "is not implemented yet", and nothing in the program calls
-them, so existing tasks are unchanged. Stages 1 to 7 (section 9) fill them in.
+Stages 1 to 7 are implemented on this branch. `TASK: CELL_OPTIMIZATION` relaxes the atoms and the cell.
+`OUTPUT: STRESS: true` prints the stress of a finished run. Existing tasks are unchanged.
 
 ## 2. Algorithm
 
@@ -156,7 +155,7 @@ The defaults are proposals, to be adjusted with the tests of stage 5.
 | Si and diamond, against the minimum of an E(V) curve | Lattice constant within 0.1 % |
 | Start from a sheared, a compressed and an expanded cell | Same final cell |
 | Restart in the middle | Same path as without the stop |
-| Existing suite | 111/111 |
+| Existing suite | 113/113, plus the cell cases |
 
 Systems: Si (KB and UPF), a UPF case with core correction, H2O, O2 triplet, Si with PBE0, with and without ACE.
 
