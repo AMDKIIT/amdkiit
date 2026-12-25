@@ -32,13 +32,18 @@ CONTAINS
 
   SUBROUTINE stress_xc_semilocal(st)
     USE cell_opt_types, ONLY: xc_grad_stress, xc_vrho
-    USE electronic_state, ONLY: exc
+    USE electronic_state, ONLY: ehfx, exc, hfx_scale
     REAL(KIND=dp), INTENT(OUT) :: st(3, 3)
     INTEGER :: ia
+    REAL(KIND=dp) :: exc_sl
 
+    ! e_total and e_total_k add ehfx into exc. The semilocal stress uses
+    ! the XC energy alone; exact exchange has its own term.
+    exc_sl = exc
+    IF (hfx_scale > 0.0_dp) exc_sl = exc - ehfx
     st = xc_grad_stress
     DO ia = 1, 3
-      st(ia, ia) = st(ia, ia) + exc - xc_vrho
+      st(ia, ia) = st(ia, ia) + exc_sl - xc_vrho
     END DO
   END SUBROUTINE stress_xc_semilocal
 

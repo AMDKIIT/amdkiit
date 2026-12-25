@@ -30,16 +30,18 @@ CONTAINS
     USE parallel_env, ONLY: ionode
     USE stress_gspace, ONLY: stress_kinetic, stress_hartree, stress_ewald, stress_local
     USE stress_nonlocal, ONLY: stress_nl_gamma, stress_nl_k
+    USE electronic_state, ONLY: hfx_scale
+    USE stress_hfx, ONLY: stress_exchange
     USE stress_xc, ONLY: stress_xc_semilocal, stress_nlcc
     CHARACTER(LEN=32) :: val
-    INTEGER :: stat, ic, ia, ib, ip
+    INTEGER :: stat, ic, ia, ib, ip, npart
     REAL(KIND=dp) :: a0(3, 3), a1(3, 3), frac(3, atom_t), eps(3, 3)
-    REAL(KIND=dp) :: st(3, 3, 6), fd, ana, err, scale, stnl(3, 3)
-    REAL(KIND=dp) :: eplus(6), eminus(6), eplus_xc(6), eminus_xc(6)
+    REAL(KIND=dp) :: st(3, 3, 7), fd, ana, err, scale, stnl(3, 3)
+    REAL(KIND=dp) :: eplus(7), eminus(7), eplus_xc(7), eminus_xc(7)
     REAL(KIND=dp), PARAMETER :: h = 1.0e-4_dp, h_xc = 2.0e-5_dp
     REAL(KIND=dp), PARAMETER :: atol = 1.0e-8_dp, rtol = 1.0e-6_dp
-    CHARACTER(LEN=12), PARAMETER :: name(6) = [ CHARACTER(LEN=12) :: &
-         'kinetic', 'Hartree', 'Ewald', 'local PP', 'nonlocal PP', 'XC' ]
+    CHARACTER(LEN=12), PARAMETER :: name(7) = [ CHARACTER(LEN=12) :: &
+         'kinetic', 'Hartree', 'Ewald', 'local PP', 'nonlocal PP', 'XC', 'exact exch.' ]
     ! Six symmetric strains: 11, 22, 33, 23, 13, 12.
     INTEGER, PARAMETER :: pair_a(6) = [1, 2, 3, 2, 1, 1]
     INTEGER, PARAMETER :: pair_b(6) = [1, 2, 3, 3, 3, 2]
@@ -71,6 +73,11 @@ CONTAINS
       CALL stress_nlcc(stnl)
       st(:, :, 6) = st(:, :, 6) + stnl
     END IF
+    npart = 6
+    IF (hfx_scale > 0.0_dp) THEN
+      CALL stress_exchange(st(:, :, 7))
+      npart = 7
+    END IF
 
     failed = .FALSE.
     DO ic = 1, 6
@@ -100,7 +107,7 @@ CONTAINS
       CALL cell_apply(a1, frac)
       CALL part_energies(eminus_xc)
 
-      DO ip = 1, 6
+      DO ip = 1, npart
         IF (ip == 6) THEN
           fd = (eplus_xc(ip) - eminus_xc(ip)) / (2.0_dp * h_xc)
         ELSE
@@ -151,13 +158,16 @@ CONTAINS
     USE cell_types, ONLY: cell_volume, gamma_point
     USE density, ONLY: eval_density, rhor2g
     USE density_k, ONLY: eval_density_k
-    USE electronic_state, ONLY: eh, eke, enl, eloc, esr, exc
+    USE electronic_state, ONLY: eh, ehfx, eke, enl, eloc, esr, exc, hfx_scale, nstate
+    USE hfx_k, ONLY: e_hfx_k
+    USE kpoint_types, ONLY: ngkx_l, nkpt
     USE potential, ONLY: eval_pot
     USE pseudopotential, ONLY: pp_energy
-    USE total_energy, ONLY: e_hartree, e_ke, e_sr, e_xc
+    USE total_energy, ONLY: e_hartree, e_hfx, e_ke, e_sr, e_xc
     USE total_energy_k, ONLY: e_ke_k, pp_energy_k
     USE xc, ONLY: cal_vpot_ex
-    REAL(KIND=dp), INTENT(OUT) :: e(6)
+    REAL(KIND=dp), INTENT(OUT) :: e(7)
+    COMPLEX(KIND=dp), ALLOCATABLE :: hx(:, :, :)
     IF (gamma_point) THEN
       CALL eval_density()
     ELSE
@@ -185,6 +195,17 @@ CONTAINS
     e(4) = REAL(eloc, dp)
     e(5) = enl
     e(6) = exc
+    e(7) = 0.0_dp
+    IF (hfx_scale > 0.0_dp) THEN
+      IF (gamma_point) THEN
+        CALL e_hfx()
+      ELSE
+        ALLOCATE(hx(ngkx_l, nstate, nkpt))
+        CALL e_hfx_k(hx)
+        DEALLOCATE(hx)
+      END IF
+      e(7) = ehfx
+    END IF
   END SUBROUTINE part_energies
 
 END MODULE stress_check

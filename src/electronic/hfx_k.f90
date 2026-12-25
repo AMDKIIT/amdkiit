@@ -19,7 +19,8 @@ MODULE hfx_k
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
-  PUBLIC :: hfx_build_kernel_k, e_hfx_k, hfx_apply_empty, hfx_kernel_reset_k
+  PUBLIC :: hfx_build_kernel_k, e_hfx_k, hfx_apply_empty, hfx_kernel_reset_k, &
+       hfx_k_stress_take
 
   ! Corrected kernel at q+G = 0. Not divided by N_q (5.8 puts w_q outside).
   ! On a LIST with more than one k, v0_k(ik) replaces v0. The mesh path
@@ -29,6 +30,12 @@ MODULE hfx_k
   LOGICAL :: list_kernel = .FALSE.
   LOGICAL :: kernel_ready = .FALSE.
   LOGICAL :: pairs_reported = .FALSE.
+  ! Stress accumulators, before the cell_volume factor. hfx_kst is the
+  ! q+G /= 0 part of sum X dv. hfx_x0 is the weight of the mesh v(0).
+  ! hfx_x0_k(ik) is the weight of the list kernel v_k(0).
+  REAL(dp) :: hfx_kst(3, 3) = 0.0_dp
+  REAL(dp) :: hfx_x0 = 0.0_dp
+  REAL(dp), ALLOCATABLE :: hfx_x0_k(:)
 
 CONTAINS
 
@@ -371,6 +378,7 @@ CONTAINS
 
   CALL tm_start(TM_E_HFX_K)   ! timing
     CALL hfx_build_kernel_k()
+    CALL hfx_k_stress_zero()
     hx = (0.0_dp, 0.0_dp)
     ehfx = 0.0_dp
     npair = 0
@@ -436,7 +444,8 @@ CONTAINS
                   IF (MOD(task - 1, n_cp_grps) /= cp_grp_id) CYCLE
                 END IF
                 CALL hfx_one_pair(ik, iq, fi, fj, pfl, uorb(:, ii, ik), uorb(:, jj, iq), &
-                     work, pot, hx(:, i1 + ii - 1, ik), epair)
+                     work, pot, hx(:, i1 + ii - 1, ik), epair, &
+                     wpair=wk(ik) * wk(iq))
                 ehfx = ehfx + wk(ik) * wk(iq) * epair
               END DO
             END DO
@@ -709,7 +718,7 @@ CONTAINS
             IF (.NOT. owned) CYCLE
             CALL hfx_one_pair(ik, iq, fi, fj, pfl, u_full(:, ii, ifull), u_full(:, jj, iqfull), &
                  work, pot, hx(:, i1 + ii - 1, ik), epair, w_one, qdiff, &
-                 ifull == iqfull, write_hx)
+                 ifull == iqfull, write_hx, wpair=w_one * w_one)
             ehfx = ehfx + w_one * w_one * epair
           END DO
         END DO
@@ -782,7 +791,7 @@ CONTAINS
             IF (.NOT. owned) CYCLE
             CALL hfx_one_pair(ik, jq, fi, fj, pfl, u_full(:, ii, ifull), &
                  u_full(:, jj, iqfull), work, pot, hx(:, i1 + ii - 1, ik), epair, &
-                 w_q, qdiff, ifull == iqfull, write_hx)
+                 w_q, qdiff, ifull == iqfull, write_hx, wpair=w_k * w_q)
             ehfx = ehfx + w_k * w_q * epair
           END DO
         END DO
@@ -815,7 +824,8 @@ CONTAINS
   ! Spec section: 5.8, D3, Appendix B.
   !==========================================================================
   SUBROUTINE hfx_one_pair(ik, iq, fi, fj, pfl, u_i, u_j, work, pot, hx_col, epair, &
-       wq_in, qcart_in, same_in, do_hx)
+       wq_in, qcart_in, same_in, do_hx, wpair)
+    USE cell_opt_types, ONLY: want_stress
     USE cell_types, ONLY: cell_volume, g0_stat, gvec, hg, NNR1, ngrho_l, twopibya2
     USE constants, ONLY: fourpi
     USE fft_interface, ONLY: fft_backward, fft_forward
@@ -831,6 +841,7 @@ CONTAINS
     REAL(dp), OPTIONAL, INTENT(IN) :: wq_in
     REAL(dp), OPTIONAL, INTENT(IN) :: qcart_in(3)
     LOGICAL, OPTIONAL, INTENT(IN) :: same_in, do_hx
+    REAL(dp), OPTIONAL, INTENT(IN) :: wpair
     INTEGER :: ig, ir, m
     REAL(dp) :: g2, gsq, pf, vk, wq
     REAL(dp) :: qcart(3), gv(3)
@@ -875,11 +886,23 @@ CONTAINS
         vp = -pf * vk * rho
         pot(map_grid1d_p(ig)) = vp
         epair = epair + REAL(vp * CONJG(rho), dp)
+        IF (want_stress .AND. PRESENT(wpair)) THEN
+          IF (g0_stat .AND. ig == 1) THEN
+            CALL hfx_k_add_x0(ik, wpair * (-pf) * REAL(rho * CONJG(rho), dp))
+          ELSE
+            gv = gvec(1:3, ig)
+            CALL hfx_k_add_dv(vk, gv, hg(ig), wpair * (-pf) * REAL(rho * CONJG(rho), dp))
+          END IF
+        END IF
         IF (.NOT. (g0_stat .AND. ig == 1)) THEN
           rho = work(map_grid1d_m(ig))
           vp = -pf * vk * rho
           pot(map_grid1d_m(ig)) = vp
           epair = epair + REAL(vp * CONJG(rho), dp)
+          IF (want_stress .AND. PRESENT(wpair)) THEN
+            gv = -gvec(1:3, ig)
+            CALL hfx_k_add_dv(vk, gv, hg(ig), wpair * (-pf) * REAL(rho * CONJG(rho), dp))
+          END IF
         END IF
       ELSE
         IF (g0_stat .AND. ig == 1) THEN
@@ -894,6 +917,9 @@ CONTAINS
           vp = -pf * vk * rho
           pot(map_grid1d_p(ig)) = vp
           epair = epair + REAL(vp * CONJG(rho), dp)
+          IF (want_stress .AND. PRESENT(wpair)) THEN
+            CALL hfx_k_add_dv(vk, gv, gsq, wpair * (-pf) * REAL(rho * CONJG(rho), dp))
+          END IF
         ELSE
           gv = qcart + gvec(1:3, ig)
           gsq = DOT_PRODUCT(gv, gv)
@@ -906,6 +932,9 @@ CONTAINS
           vp = -pf * vk * rho
           pot(map_grid1d_p(ig)) = vp
           epair = epair + REAL(vp * CONJG(rho), dp)
+          IF (want_stress .AND. PRESENT(wpair)) THEN
+            CALL hfx_k_add_dv(vk, gv, gsq, wpair * (-pf) * REAL(rho * CONJG(rho), dp))
+          END IF
           gv = qcart - gvec(1:3, ig)
           gsq = DOT_PRODUCT(gv, gv)
           IF (gsq <= 1.0e-18_dp) THEN
@@ -917,6 +946,9 @@ CONTAINS
           vp = -pf * vk * rho
           pot(map_grid1d_m(ig)) = vp
           epair = epair + REAL(vp * CONJG(rho), dp)
+          IF (want_stress .AND. PRESENT(wpair)) THEN
+            CALL hfx_k_add_dv(vk, gv, gsq, wpair * (-pf) * REAL(rho * CONJG(rho), dp))
+          END IF
         END IF
       END IF
     END DO
@@ -932,5 +964,101 @@ CONTAINS
       END DO
     END IF
   END SUBROUTINE hfx_one_pair
+
+  ! Clear the k-point stress accumulators. Called at the start of e_hfx_k.
+  SUBROUTINE hfx_k_stress_zero()
+    USE cell_opt_types, ONLY: want_stress
+    USE kpoint_types, ONLY: kpt_from_list, nkpt
+    IMPLICIT NONE
+
+    hfx_kst = 0.0_dp
+    hfx_x0 = 0.0_dp
+    IF (.NOT. want_stress) RETURN
+    IF (kpt_from_list .AND. nkpt > 1) THEN
+      IF (ALLOCATED(hfx_x0_k)) THEN
+        IF (SIZE(hfx_x0_k) /= nkpt) DEALLOCATE(hfx_x0_k)
+      END IF
+      IF (.NOT. ALLOCATED(hfx_x0_k)) ALLOCATE(hfx_x0_k(nkpt))
+      hfx_x0_k = 0.0_dp
+    END IF
+  END SUBROUTINE hfx_k_stress_zero
+
+  ! Weight of v(0), or of v_k(0) on a multi-point list. x0 is the coefficient
+  ! of the kernel in the pair energy, before the cell_volume factor.
+  SUBROUTINE hfx_k_add_x0(ik, x0)
+    USE kpoint_types, ONLY: kpt_from_list, nkpt
+    IMPLICIT NONE
+    INTEGER, INTENT(IN) :: ik
+    REAL(dp), INTENT(IN) :: x0
+
+    IF (kpt_from_list .AND. nkpt > 1) THEN
+      hfx_x0_k(ik) = hfx_x0_k(ik) + x0
+    ELSE
+      hfx_x0 = hfx_x0 + x0
+    END IF
+  END SUBROUTINE hfx_k_add_x0
+
+  ! One hemisphere of q+G /= 0. gv is q+G in units of 2*pi/a, gsq = |gv|**2.
+  ! dv/d eps(a,b) = v * 2 gv_a gv_b / gsq, because the frozen unit cancels.
+  SUBROUTINE hfx_k_add_dv(vk, gv, gsq, xwt)
+    IMPLICIT NONE
+    REAL(dp), INTENT(IN) :: vk, gv(3), gsq, xwt
+    INTEGER :: ia, ib
+    REAL(dp) :: dv
+
+    DO ib = 1, 3
+      DO ia = 1, 3
+        dv = vk * 2.0_dp * gv(ia) * gv(ib) / gsq
+        hfx_kst(ia, ib) = hfx_kst(ia, ib) + xwt * dv
+      END DO
+    END DO
+  END SUBROUTINE hfx_k_add_dv
+
+  ! Kernel part of dE_x/d eps from q+G /= 0, and the G=0 weights.
+  ! Both are multiplied by Omega. x0_list is filled only for a multi-point list.
+  SUBROUTINE hfx_k_stress_take(st_nz, x0, x0_list)
+    USE cell_types, ONLY: cell_volume
+    USE kpoint_types, ONLY: kpt_from_list, nkpt
+    USE mympi, ONLY: MPI_GlobSumR2, MPI_GlobSumR2s
+    USE parallel_env, ONLY: cp_inter_grp, n_cp_grps
+    IMPLICIT NONE
+    REAL(dp), INTENT(OUT) :: st_nz(3, 3), x0
+    REAL(dp), INTENT(OUT) :: x0_list(:)
+    INTEGER :: ia, ib, ik
+
+    st_nz = hfx_kst
+    x0 = hfx_x0
+    CALL MPI_GlobSumR2(st_nz, 9)
+    CALL MPI_GlobSumR2s(x0)
+    IF (n_cp_grps > 1) THEN
+      DO ib = 1, 3
+        DO ia = 1, 3
+          CALL MPI_GlobSumR2s(st_nz(ia, ib), cp_inter_grp)
+        END DO
+      END DO
+      CALL MPI_GlobSumR2s(x0, cp_inter_grp)
+    END IF
+    st_nz = st_nz * cell_volume
+    x0 = x0 * cell_volume
+    x0_list = 0.0_dp
+    IF (kpt_from_list .AND. nkpt > 1) THEN
+      IF (.NOT. ALLOCATED(hfx_x0_k)) THEN
+        WRITE(6, '(A)') 'hfx_k_stress_take: list weights were not collected'
+        STOP
+      END IF
+      IF (SIZE(x0_list) < nkpt) THEN
+        WRITE(6, '(A)') 'hfx_k_stress_take: x0_list is shorter than nkpt'
+        STOP
+      END IF
+      x0_list(1:nkpt) = hfx_x0_k
+      CALL MPI_GlobSumR2(x0_list(1:nkpt), nkpt)
+      IF (n_cp_grps > 1) THEN
+        DO ik = 1, nkpt
+          CALL MPI_GlobSumR2s(x0_list(ik), cp_inter_grp)
+        END DO
+      END IF
+      x0_list(1:nkpt) = x0_list(1:nkpt) * cell_volume
+    END IF
+  END SUBROUTINE hfx_k_stress_take
 
 END MODULE hfx_k
