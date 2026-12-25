@@ -11,7 +11,7 @@ MODULE total_energy
   INTEGER(KIND=8),PRIVATE :: nbr_integrals = 0
  
   COMPLEX(dp), ALLOCATABLE, PRIVATE, SAVE :: hfx_scgx(:)
-  LOGICAL,                  PRIVATE, SAVE :: hfx_kernel_ready = .FALSE.
+  LOGICAL,                  SAVE :: hfx_kernel_ready = .FALSE.
   INTEGER, PARAMETER :: hfx_dist_block_cyclic = 1
   INTEGER, PARAMETER :: hfx_dist_dynamic      = 2
  
@@ -1606,6 +1606,11 @@ END SUBROUTINE hfxaa_new
   hfx_kernel_ready = .TRUE.
   ! In hfx_build_coulomb_kernel, after building:
   END SUBROUTINE hfx_build_coulomb_kernel
+
+  ! Mark the Gamma Coulomb kernel as old. The next exchange evaluation rebuilds it.
+  SUBROUTINE hfx_kernel_reset()
+    hfx_kernel_ready = .FALSE.
+  END SUBROUTINE hfx_kernel_reset
 
   !==========================================================================
   ! hfx_copy_scgx

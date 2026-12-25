@@ -16,6 +16,8 @@ PROGRAM main_dftk
   USE molecular_dynamics
   USE bands_k, ONLY: bands_run
   USE density_io, ONLY: density_write
+  USE cell_update, ONLY: cell_apply_run_check
+  USE stress_check, ONLY: stress_run_check
   IMPLICIT NONE
   REAL(KIND=dp):: t_start
 
@@ -44,6 +46,8 @@ PROGRAM main_dftk
     CALL optimize
     CALL tm_stop(TM_OPTIMIZE)
   ENDIF
+  CALL cell_apply_run_check
+  CALL stress_run_check
   CALL tm_start(TM_FINAL)
   IF (TASK_OPTION /= 'MOLECULAR_DYNAMICS' .AND. TASK_OPTION /= 'BANDS') THEN
     IF (write_density) CALL density_write('DENSITY.dat')

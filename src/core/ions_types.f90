@@ -21,7 +21,7 @@ MODULE ions_types
   REAL(KIND=dp), PARAMETER :: raggio=1.2d0
   ! state_range(icpu,1:2): first/last KS state index on each rank (was CPMD NST12);
   ! nstate_local: count of states on this rank (was CPMD NORBPE; set in DISTRIBUTE_ORB)
-  INTEGER,       DIMENSION(:,:),   POINTER ::iatpt,state_range
+  INTEGER,       DIMENSION(:,:),   POINTER ::iatpt => NULL(), state_range
   INTEGER,       DIMENSION(:),   POINTER ::iatpe
   INTEGER       :: nstate_local
   REAL(KIND=dp) :: wsg(spmax,maxngh)
@@ -30,12 +30,12 @@ MODULE ions_types
   INTEGER       :: nghmax
   REAL(KIND=dp) :: wns(nspln,maxngh,spmax)
 
-  REAL(KIND=dp),    DIMENSION(:,:,:),     POINTER :: beta_g
+  REAL(KIND=dp),    DIMENSION(:,:,:),     POINTER :: beta_g => NULL()
   REAL(KIND=dp),    DIMENSION(:,:,:,:),   POINTER :: beta_psi
   REAL(KIND=dp),    DIMENSION(:,:,:,:,:), POINTER :: dfnl_g
-  COMPLEX(KIND=dp), DIMENSION(:,:),       POINTER :: eigr,eigr_pw
-  COMPLEX(KIND=dp), DIMENSION(:),         POINTER :: eigrxvps,eigrxrhos
-  REAL(KIND=dp),    DIMENSION(:,:),       POINTER :: vps,rhos
+  COMPLEX(KIND=dp), DIMENSION(:,:),       POINTER :: eigr => NULL(), eigr_pw => NULL()
+  COMPLEX(KIND=dp), DIMENSION(:),         POINTER :: eigrxvps => NULL(), eigrxrhos => NULL()
+  REAL(KIND=dp),    DIMENSION(:,:),       POINTER :: vps => NULL(), rhos => NULL()
   REAL(KIND=dp),    DIMENSION(:,:,:),     POINTER :: force
 
   REAL(KIND=dp),    DIMENSION(:,:,:),     POINTER :: atco  !atomic coordinates

@@ -19,7 +19,7 @@ MODULE hfx_k
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
-  PUBLIC :: hfx_build_kernel_k, e_hfx_k, hfx_apply_empty
+  PUBLIC :: hfx_build_kernel_k, e_hfx_k, hfx_apply_empty, hfx_kernel_reset_k
 
   ! Corrected kernel at q+G = 0. Not divided by N_q (5.8 puts w_q outside).
   ! On a LIST with more than one k, v0_k(ik) replaces v0. The mesh path
@@ -153,6 +153,11 @@ CONTAINS
     kernel_ready = .TRUE.
     CALL hfx_kernel_check()
   END SUBROUTINE hfx_build_kernel_k
+
+  ! Mark the k-point Coulomb kernel as old. The next exchange evaluation rebuilds it.
+  SUBROUTINE hfx_kernel_reset_k()
+    kernel_ready = .FALSE.
+  END SUBROUTINE hfx_kernel_reset_k
 
   !==========================================================================
   ! hfx_build_kernel_list

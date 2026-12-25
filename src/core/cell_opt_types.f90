@@ -49,7 +49,18 @@ MODULE cell_opt_types
   !   the exact exchange routines then add up their stress.
   LOGICAL :: want_stress = .FALSE.
 
+  ! Radial tables reach radial_g_margin * Gcutoff. 1 keeps the historical
+  ! tables of every task that does not change the cell. Cell updates and the
+  ! stress check set it to cell_opt%basis_margin.
+  REAL(KIND=dp) :: radial_g_margin = 1.0_dp
+
 CONTAINS
+
+  SUBROUTINE cell_enable_table_margin()
+    radial_g_margin = cell_opt%basis_margin
+  END SUBROUTINE cell_enable_table_margin
+
+
 
   ! Placeholder of a routine that is planned but not written yet.
   ! Remove it together with its last call.

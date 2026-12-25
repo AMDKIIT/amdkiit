@@ -36,6 +36,7 @@ CONTAINS
   SUBROUTINE build_twnl_k()
     USE max_parameter_pp, ONLY: nspln
     USE cell_types, ONLY: cell_volume, Gcutoff, gvec, ngpw_l
+    USE cell_opt_types, ONLY: radial_g_margin
     USE ions_types, ONLY: l_upf, LPVAL, ngh, nghcom, nghmax, sp_t, upf_ngh, &
          upf_nghmax, wns
     USE mympi, ONLY: MPI_GlobSumI2s
@@ -57,7 +58,7 @@ CONTAINS
     ALLOCATE(beta_g_k(ngkx_l, nproj, sp_t, nkpt))
     beta_g_k = 0.0_dp
 
-    gcut = Gcutoff%pw
+    gcut = Gcutoff%pw * radial_g_margin
     vol = 1.0_dp / SQRT(cell_volume)
     ALLOCATE(ggng(nspln))
     DO m = 1, nspln

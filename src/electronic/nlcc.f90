@@ -44,13 +44,14 @@ CONTAINS
   SUBROUTINE nlcc_form_factor()
     USE max_parameter_pp, ONLY: nspln, splnmax
     USE cell_types, ONLY: cell_volume, Gcutoff, hg, ngrho_l, twopibya
+    USE cell_opt_types, ONLY: radial_g_margin
     USE ions_types, ONLY: any_nlcc, meshv, rr, rw, sp_t, upf_nlcc_on, upf_rhoc
     USE constants, ONLY: fourpi
     USE math
     IMPLICIT NONE
     INTEGER :: is, ir, il, ig
     REAL(KIND=dp) :: fint(splnmax), dfint(splnmax)
-    REAL(KIND=dp) :: xrg, flx
+    REAL(KIND=dp) :: xrg, flx, gtab
     REAL(KIND=dp), ALLOCATABLE :: voo(:), vo(:), ggnh(:)
 
     IF (.NOT. any_nlcc) RETURN
@@ -59,8 +60,9 @@ CONTAINS
     rhoc_form = 0.0_dp
     ALLOCATE(voo(nspln), vo(ngrho_l), ggnh(nspln))
 
+    gtab = Gcutoff%rho * radial_g_margin
     DO il = 1, nspln
-      ggnh(il) = (il - 1) * (Gcutoff%rho / DBLE(nspln - 1))
+      ggnh(il) = (il - 1) * (gtab / DBLE(nspln - 1))
     END DO
 
     DO is = 1, sp_t
