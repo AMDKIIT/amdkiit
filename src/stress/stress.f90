@@ -22,27 +22,23 @@ CONTAINS
   ! stress_total
   !--------------------------------------------------------------------------
   ! Purpose: fill stress_part and stress (cell_opt_types).
-  ! Stage 2 fills kinetic, Hartree, Ewald, local and nonlocal at Gamma.
-  ! GGA, open shell, core correction and k points are stage 3; exact exchange
-  ! is stage 4. Those parts stay zero until then.
+  ! Kinetic, Hartree, Ewald, local, nonlocal, XC and core correction.
+  ! Exact exchange is stage 4 and stays zero until then.
   !==========================================================================
   SUBROUTINE stress_total()
     USE cell_opt_types, ONLY: stress, stress_part, want_stress, &
-         ST_KIN, ST_HARTREE, ST_EWALD, ST_LOCAL, ST_NONLOCAL, ST_N
+         ST_KIN, ST_HARTREE, ST_EWALD, ST_LOCAL, ST_NONLOCAL, ST_XC, ST_NLCC, ST_N
     USE cell_types, ONLY: cell_volume, gamma_point
     USE cell_update, ONLY: cell_energy_refresh
-    USE parallel_env, ONLY: ionode
+    USE ions_types, ONLY: any_nlcc
     USE stress_gspace, ONLY: stress_kinetic, stress_hartree, stress_ewald, stress_local
-    USE stress_nonlocal, ONLY: stress_nl_gamma
+    USE stress_nonlocal, ONLY: stress_nl_gamma, stress_nl_k
+    USE stress_xc, ONLY: stress_xc_semilocal, stress_nlcc
     USE timers, ONLY: tm_start, tm_stop, TM_STRESS
     INTEGER :: ia, ib, ip
     REAL(KIND=dp) :: st(3, 3)
 
     CALL stress_guard()
-    IF (.NOT. gamma_point) THEN
-      IF (ionode) WRITE(6, '(A)') 'stress_total: k-point stress is not implemented yet'
-      STOP
-    END IF
 
     CALL tm_start(TM_STRESS)
     want_stress = .TRUE.
@@ -58,8 +54,18 @@ CONTAINS
     stress_part(:, :, ST_EWALD) = st
     CALL stress_local(st)
     stress_part(:, :, ST_LOCAL) = st
-    CALL stress_nl_gamma(st)
+    IF (gamma_point) THEN
+      CALL stress_nl_gamma(st)
+    ELSE
+      CALL stress_nl_k(st)
+    END IF
     stress_part(:, :, ST_NONLOCAL) = st
+    CALL stress_xc_semilocal(st)
+    stress_part(:, :, ST_XC) = st
+    IF (any_nlcc) THEN
+      CALL stress_nlcc(st)
+      stress_part(:, :, ST_NLCC) = st
+    END IF
 
     stress = 0.0_dp
     DO ip = 1, ST_N

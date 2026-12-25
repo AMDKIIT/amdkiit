@@ -20,7 +20,7 @@ MODULE nlcc
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: nlcc_form_factor, nlcc_density_update, nlcc_forces
-  PUBLIC :: rho_c_r, vxc_r
+  PUBLIC :: rho_c_r, vxc_r, nlcc_form_deriv
 
   REAL(KIND=dp), ALLOCATABLE :: rho_c_r(:)
   REAL(KIND=dp), ALLOCATABLE :: vxc_r(:,:)
@@ -97,6 +97,59 @@ CONTAINS
     END DO
     DEALLOCATE(voo, vo, ggnh)
   END SUBROUTINE nlcc_form_factor
+
+  ! d rhoc_form(is,ig) / d hg(ig). The form factor already contains 1/Omega.
+  SUBROUTINE nlcc_form_deriv(dform)
+    USE max_parameter_pp, ONLY: nspln, splnmax
+    USE cell_types, ONLY: cell_volume, Gcutoff, hg, ngrho_l, twopibya
+    USE cell_opt_types, ONLY: radial_g_margin
+    USE ions_types, ONLY: any_nlcc, meshv, rr, rw, sp_t, upf_nlcc_on, upf_rhoc
+    USE constants, ONLY: fourpi
+    USE math
+    REAL(KIND=dp), INTENT(OUT) :: dform(sp_t, ngrho_l)
+    INTEGER :: is, ir, il, ig
+    REAL(KIND=dp) :: fint(splnmax), dfint(splnmax)
+    REAL(KIND=dp) :: xrg, flx, gtab
+    REAL(KIND=dp), ALLOCATABLE :: voo(:), vo(:), dvo(:), ggnh(:)
+
+    dform = 0.0_dp
+    IF (.NOT. any_nlcc) RETURN
+    ALLOCATE(voo(nspln), vo(ngrho_l), dvo(ngrho_l), ggnh(nspln))
+    gtab = Gcutoff%rho * radial_g_margin
+    DO il = 1, nspln
+      ggnh(il) = (il - 1) * (gtab / DBLE(nspln - 1))
+    END DO
+    DO is = 1, sp_t
+      IF (.NOT. upf_nlcc_on(is)) CYCLE
+      fint = 0.0_dp
+      DO ir = 1, meshv(is)
+        fint(ir) = rr(ir, is) * rr(ir, is) * upf_rhoc(ir, is)
+      END DO
+      DO il = 1, nspln
+        IF ((SQRT(ggnh(il)) * twopibya) > 1.0e-6_dp) THEN
+          DO ir = 1, meshv(is)
+            xrg = rr(ir, is) * SQRT(ggnh(il)) * twopibya
+            IF (xrg > 1.0e-12_dp) THEN
+              dfint(ir) = fint(ir) * SIN(xrg) / xrg * rw(ir, is)
+            ELSE
+              dfint(ir) = fint(ir) * rw(ir, is)
+            END IF
+          END DO
+        ELSE
+          DO ir = 1, meshv(is)
+            dfint(ir) = fint(ir) * rw(ir, is)
+          END DO
+        END IF
+        CALL simpsn(meshv(is), dfint(1), flx)
+        voo(il) = fourpi * flx
+      END DO
+      CALL spline_inter_d(nspln, ggnh, voo, hg(1), vo, dvo, ngrho_l)
+      DO ig = 1, ngrho_l
+        dform(is, ig) = dvo(ig) / cell_volume
+      END DO
+    END DO
+    DEALLOCATE(voo, vo, dvo, ggnh)
+  END SUBROUTINE nlcc_form_deriv
 
   !==========================================================================
   ! nlcc_density_update

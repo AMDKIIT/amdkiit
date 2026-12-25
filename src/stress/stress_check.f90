@@ -3,8 +3,11 @@
 !
 ! Method
 !   With the orbitals held fixed, each energy term is an explicit function of
-!   the cell. For the six strains +h and -h the module calls cell_apply, computes
-!   the energy terms again and compares the central difference with stress_part.
+!   the cell. For the six strains the module calls cell_apply at +h and -h and
+!   compares the central difference with stress_part. Kinetic, Hartree, Ewald,
+!   local and nonlocal use h = 1e-4. XC uses h = 2e-5, because the smaller
+!   off-diagonal XC derivative still has a truncation error above 1e-8 at 1e-4,
+!   while the local term loses digits in the energy difference at 2e-5.
 !   No SCF is needed, so an error shows up in the term that causes it.
 !
 ! Use: set the environment variable AMDKIIT_STRESS_CHECK (as AMDKIIT_K3_CHECKS).
@@ -22,18 +25,21 @@ CONTAINS
   SUBROUTINE stress_run_check()
     USE cell_types, ONLY: a_cell, gamma_point
     USE cell_update, ONLY: cell_apply, cell_energy_refresh, cell_frac_from_atco, radial_tables_rebuild
-    USE ions_types, ONLY: atom_t
+    USE cell_opt_types, ONLY: want_stress
+    USE ions_types, ONLY: any_nlcc, atom_t
     USE parallel_env, ONLY: ionode
     USE stress_gspace, ONLY: stress_kinetic, stress_hartree, stress_ewald, stress_local
-    USE stress_nonlocal, ONLY: stress_nl_gamma
+    USE stress_nonlocal, ONLY: stress_nl_gamma, stress_nl_k
+    USE stress_xc, ONLY: stress_xc_semilocal, stress_nlcc
     CHARACTER(LEN=32) :: val
     INTEGER :: stat, ic, ia, ib, ip
     REAL(KIND=dp) :: a0(3, 3), a1(3, 3), frac(3, atom_t), eps(3, 3)
-    REAL(KIND=dp) :: st(3, 3, 5), fd, ana, err, scale, eplus(5), eminus(5)
-    REAL(KIND=dp), PARAMETER :: h = 1.0e-4_dp
+    REAL(KIND=dp) :: st(3, 3, 6), fd, ana, err, scale, stnl(3, 3)
+    REAL(KIND=dp) :: eplus(6), eminus(6), eplus_xc(6), eminus_xc(6)
+    REAL(KIND=dp), PARAMETER :: h = 1.0e-4_dp, h_xc = 2.0e-5_dp
     REAL(KIND=dp), PARAMETER :: atol = 1.0e-8_dp, rtol = 1.0e-6_dp
-    CHARACTER(LEN=12), PARAMETER :: name(5) = [ CHARACTER(LEN=12) :: &
-         'kinetic', 'Hartree', 'Ewald', 'local PP', 'nonlocal PP' ]
+    CHARACTER(LEN=12), PARAMETER :: name(6) = [ CHARACTER(LEN=12) :: &
+         'kinetic', 'Hartree', 'Ewald', 'local PP', 'nonlocal PP', 'XC' ]
     ! Six symmetric strains: 11, 22, 33, 23, 13, 12.
     INTEGER, PARAMETER :: pair_a(6) = [1, 2, 3, 2, 1, 1]
     INTEGER, PARAMETER :: pair_b(6) = [1, 2, 3, 3, 3, 2]
@@ -41,11 +47,6 @@ CONTAINS
 
     CALL GET_ENVIRONMENT_VARIABLE('AMDKIIT_STRESS_CHECK', val, STATUS=stat)
     IF (stat /= 0) RETURN
-    IF (.NOT. gamma_point) THEN
-      IF (ionode) WRITE(6, '(A)') 'STRESS_CHECK: k points are stage 3, skipped'
-      RETURN
-    END IF
-
     ! Same radial tables the strained energies will use.
     CALL radial_tables_rebuild()
     CALL cell_frac_from_atco(frac)
@@ -57,7 +58,19 @@ CONTAINS
     CALL stress_hartree(st(:, :, 2))
     CALL stress_ewald(st(:, :, 3))
     CALL stress_local(st(:, :, 4))
-    CALL stress_nl_gamma(st(:, :, 5))
+    want_stress = .TRUE.
+    CALL cell_energy_refresh()
+    want_stress = .FALSE.
+    IF (gamma_point) THEN
+      CALL stress_nl_gamma(st(:, :, 5))
+    ELSE
+      CALL stress_nl_k(st(:, :, 5))
+    END IF
+    CALL stress_xc_semilocal(st(:, :, 6))
+    IF (any_nlcc) THEN
+      CALL stress_nlcc(stnl)
+      st(:, :, 6) = st(:, :, 6) + stnl
+    END IF
 
     failed = .FALSE.
     DO ic = 1, 6
@@ -75,8 +88,24 @@ CONTAINS
       CALL cell_apply(a1, frac)
       CALL part_energies(eminus)
 
-      DO ip = 1, 5
-        fd = (eplus(ip) - eminus(ip)) / (2.0_dp * h)
+      eps = 0.0_dp
+      eps(ia, ib) = h_xc
+      IF (ia /= ib) eps(ib, ia) = h_xc
+      CALL strained_cell(a0, eps, a1)
+      CALL cell_apply(a1, frac)
+      CALL part_energies(eplus_xc)
+
+      eps = -eps
+      CALL strained_cell(a0, eps, a1)
+      CALL cell_apply(a1, frac)
+      CALL part_energies(eminus_xc)
+
+      DO ip = 1, 6
+        IF (ip == 6) THEN
+          fd = (eplus_xc(ip) - eminus_xc(ip)) / (2.0_dp * h_xc)
+        ELSE
+          fd = (eplus(ip) - eminus(ip)) / (2.0_dp * h)
+        END IF
         IF (ia == ib) THEN
           ana = st(ia, ib, ip)
         ELSE
@@ -119,23 +148,43 @@ CONTAINS
   END SUBROUTINE strained_cell
 
   SUBROUTINE part_energies(e)
-    USE cell_types, ONLY: cell_volume
+    USE cell_types, ONLY: cell_volume, gamma_point
     USE density, ONLY: eval_density, rhor2g
-    USE electronic_state, ONLY: eh, eke, enl, eloc, esr
+    USE density_k, ONLY: eval_density_k
+    USE electronic_state, ONLY: eh, eke, enl, eloc, esr, exc
+    USE potential, ONLY: eval_pot
     USE pseudopotential, ONLY: pp_energy
-    USE total_energy, ONLY: e_hartree, e_ke, e_sr
-    REAL(KIND=dp), INTENT(OUT) :: e(5)
-    CALL eval_density()
+    USE total_energy, ONLY: e_hartree, e_ke, e_sr, e_xc
+    USE total_energy_k, ONLY: e_ke_k, pp_energy_k
+    USE xc, ONLY: cal_vpot_ex
+    REAL(KIND=dp), INTENT(OUT) :: e(6)
+    IF (gamma_point) THEN
+      CALL eval_density()
+    ELSE
+      CALL eval_density_k()
+    END IF
     CALL rhor2g()
-    CALL e_ke()
+    IF (gamma_point) THEN
+      CALL e_ke()
+    ELSE
+      CALL e_ke_k()
+    END IF
     CALL e_hartree()
     CALL e_sr()
-    CALL pp_energy()
+    IF (gamma_point) THEN
+      CALL pp_energy()
+    ELSE
+      CALL pp_energy_k()
+    END IF
+    CALL eval_pot()
+    CALL cal_vpot_ex()
+    CALL e_xc()
     e(1) = eke
     e(2) = REAL(eh, dp) * cell_volume
     e(3) = esr
     e(4) = REAL(eloc, dp)
     e(5) = enl
+    e(6) = exc
   END SUBROUTINE part_energies
 
 END MODULE stress_check

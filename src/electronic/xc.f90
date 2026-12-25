@@ -6,6 +6,7 @@ MODULE xc
   USE cell_types, ONLY: cell_volume, nnr1, ngrho_l, ngrho, nrgrids, twopibya, gvec
   USE fft_maps, ONLY: max_fft, map_grid1d_p, map_grid1d_m
   USE electronic_state, ONLY: nspin_den, etxc, rho, is_lsd_but_not, func_string, scale, v_pot
+  USE cell_opt_types, ONLY: want_stress, xc_grad_stress, xc_vrho
   USE ions_types, ONLY: any_nlcc
   USE nlcc, ONLY: rho_c_r, vxc_r
   USE parallel_env, ONLY: ionode
@@ -38,6 +39,7 @@ MODULE xc
   REAL(kind=DP)fact,fact2,fact3
   integer*8 nn
   REAL(kind=dp), ALLOCATABLE :: rho_nlcc_save(:,:), vpot_nlcc_save(:,:)
+  REAL(kind=dp), ALLOCATABLE :: rho_v_save(:,:), v_before(:,:)
   REAL(kind=dp) :: q_spin1, q_spin2, q_val, q_core, dV
   LOGICAL, SAVE :: nlcc_reported = .FALSE.
 
@@ -56,6 +58,18 @@ MODULE xc
   sgcx=0.0_dp
   sgcc=0.0_dp
   etxc=0.0_dp
+  IF (want_stress) THEN
+    xc_grad_stress = 0.0_dp
+    xc_vrho = 0.0_dp
+    ALLOCATE(rho_v_save(nnr1, nspin_den), v_before(nnr1, nspin_den))
+    v_before(1:nnr1, 1:nspin_den) = v_pot(1:nnr1, 1:nspin_den)
+    IF (nspin_den == 1) THEN
+      rho_v_save(1:nnr1, 1) = rho(1:nnr1, 1)
+    ELSE
+      rho_v_save(1:nnr1, 2) = rho(1:nnr1, 2)
+      rho_v_save(1:nnr1, 1) = rho(1:nnr1, 1) - rho(1:nnr1, 2)
+    END IF
+  END IF
 
   IF (any_nlcc) THEN
     IF (.NOT. ALLOCATED(rho_c_r)) THEN
@@ -181,6 +195,15 @@ MODULE xc
       vtmp(i) = v2_
       vpotr(i)= v1_
     ENDDO
+    IF (want_stress) THEN
+      DO i = 1, nnr1
+        DO ig = 1, 3
+          DO ir = 1, 3
+            xc_grad_stress(ir, ig) = xc_grad_stress(ir, ig) - vtmp(i) * grad(i, ir + 1) * grad(i, ig + 1)
+          END DO
+        END DO
+      END DO
+    END IF
 
     etxc=(sgcc+sgcx)
   ELSEIF(nspin_den.EQ.2)THEN
@@ -313,6 +336,21 @@ MODULE xc
       IF(.NOT.is_lsd_but_not)vtmpb(i) = v2b_
       IF(.NOT.is_lsd_but_not)vtmpab(i) = v2ab_
     ENDDO
+    IF (want_stress) THEN
+      DO i = 1, nnr1
+        DO ig = 1, 3
+          DO ir = 1, 3
+            xc_grad_stress(ir, ig) = xc_grad_stress(ir, ig) &
+                 - vtmp(i) * grad(i, ir + 1) * grad(i, ig + 1)
+            IF (.NOT. is_lsd_but_not) THEN
+              xc_grad_stress(ir, ig) = xc_grad_stress(ir, ig) &
+                   - vtmpb(i) * grad(i, ir + 5) * grad(i, ig + 5) &
+                   - vtmpab(i) * (grad(i, ir + 1) * grad(i, ig + 5) + grad(i, ir + 5) * grad(i, ig + 1))
+            END IF
+          END DO
+        END DO
+      END DO
+    END IF
 
     etxc=(sgcc+sgcx)
   ELSE
@@ -504,6 +542,22 @@ MODULE xc
   END IF
 
   CALL MPI_GlobSumR2s(etxc)
+  IF (want_stress) THEN
+    nr1 = nrgrids(1)
+    nr2 = nrgrids(2)
+    nr3 = nrgrids(3)
+    dV = cell_volume / DBLE(nr1 * nr2 * nr3)
+    xc_vrho = 0.0_dp
+    DO i = 1, nnr1
+      xc_vrho = xc_vrho + (v_pot(i, 1) - v_before(i, 1)) * rho_v_save(i, 1)
+      IF (nspin_den == 2) xc_vrho = xc_vrho + (v_pot(i, 2) - v_before(i, 2)) * rho_v_save(i, 2)
+    END DO
+    xc_vrho = dV * xc_vrho
+    xc_grad_stress = dV * xc_grad_stress
+    CALL MPI_GlobSumR2s(xc_vrho)
+    CALL MPI_GlobSumR2(xc_grad_stress, 9)
+    DEALLOCATE(rho_v_save, v_before)
+  END IF
 
   deallocate(work)
   deallocate(scr_v,scr_vtmp,ex,ro,vsigma_tot,vpot_tot,vpotrb,vpotr,vpotg)

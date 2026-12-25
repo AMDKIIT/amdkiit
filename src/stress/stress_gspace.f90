@@ -26,30 +26,68 @@ CONTAINS
   !--------------------------------------------------------------------------
   ! Equation: - sum_n f_n sum_G |c_n(G)|**2 G_a G_b
   !   Gamma stores one half sphere and e_ke sums that half without a factor 2,
-  !   so the stress uses the same sum. k points are stage 3.
-  ! Counterpart of e_ke.
-  ! Parallelisation: sum over the CP group.
+  !   so the stress uses the same sum.
+  !   k points: e_ke_k has a factor 1/2 and both halves, and q = k+G.
+  ! Counterpart of e_ke and e_ke_k.
+  ! Parallelisation: sum over the CP group, then over the k pools.
   !==========================================================================
   SUBROUTINE stress_kinetic(st)
     USE cell_types, ONLY: gamma_point, gvec, ngpw_l, twopibya2
     USE electronic_state, ONLY: nstate, occ, orb
+    USE kpoint_types, ONLY: igk, ngk_l, nkpt, orb_k, wk, xk
+    USE kpoints, ONLY: k_pool_owns
+    USE mympi, ONLY: MPI_GlobSumR2s
+    USE parallel_env, ONLY: cp_inter_grp, n_cp_grps
     REAL(KIND=dp), INTENT(OUT) :: st(3, 3)
-    INTEGER :: ia, ib, ig, n
-    REAL(KIND=dp) :: w
+    INTEGER :: ia, ib, ig, n, ik, m, slot
+    REAL(KIND=dp) :: w, q(3), gv(3)
 
     st = 0.0_dp
-    IF (.NOT. gamma_point) RETURN
-    DO n = 1, nstate
-      DO ig = 1, ngpw_l
-        w = occ(n) * REAL(CONJG(orb(ig, n)) * orb(ig, n), dp)
-        DO ib = 1, 3
-          DO ia = 1, 3
-            st(ia, ib) = st(ia, ib) - 2.0_dp * twopibya2 * w * gvec(ia, ig) * gvec(ib, ig)
+    IF (gamma_point) THEN
+      DO n = 1, nstate
+        DO ig = 1, ngpw_l
+          w = occ(n) * REAL(CONJG(orb(ig, n)) * orb(ig, n), dp)
+          DO ib = 1, 3
+            DO ia = 1, 3
+              st(ia, ib) = st(ia, ib) - 2.0_dp * twopibya2 * w * gvec(ia, ig) * gvec(ib, ig)
+            END DO
+          END DO
+        END DO
+      END DO
+      CALL sum_stress(st)
+      RETURN
+    END IF
+
+    DO ik = 1, nkpt
+      IF (n_cp_grps > 1) THEN
+        IF (.NOT. k_pool_owns(ik)) CYCLE
+      END IF
+      DO n = 1, nstate
+        DO m = 1, ngk_l(ik)
+          slot = igk(m, ik)
+          IF (slot <= ngpw_l) THEN
+            gv = gvec(:, slot)
+          ELSE
+            gv = -gvec(:, slot - ngpw_l)
+          END IF
+          q = xk(:, ik) + gv
+          w = wk(ik) * occ(n) * REAL(CONJG(orb_k(m, n, ik)) * orb_k(m, n, ik), dp)
+          DO ib = 1, 3
+            DO ia = 1, 3
+              st(ia, ib) = st(ia, ib) - twopibya2 * w * q(ia) * q(ib)
+            END DO
           END DO
         END DO
       END DO
     END DO
     CALL sum_stress(st)
+    IF (n_cp_grps > 1) THEN
+      DO ib = 1, 3
+        DO ia = 1, 3
+          CALL MPI_GlobSumR2s(st(ia, ib), cp_inter_grp)
+        END DO
+      END DO
+    END IF
   END SUBROUTINE stress_kinetic
 
   !==========================================================================
@@ -127,14 +165,13 @@ CONTAINS
 
     st = 0.0_dp
     rckj = SQRT(raggio * raggio + raggio * raggio)
+    ! iat is the offset of species k in the flat atom list. e_sr advances it
+    ! once per species, after every pair that starts on that species.
     iat = 0
     DO k = 1, sp_t
       DO j = k, sp_t
         zv2 = zv(k) * zv(j)
-        IF (ABS(zv2) < 1.0e-10_dp) THEN
-          iat = iat + atom_p_sp(k)
-          CYCLE
-        END IF
+        IF (ABS(zv2) < 1.0e-10_dp) CYCLE
         lax = atom_p_sp(k)
         DO l = 1, lax
           IF (iatpe(iat + l) /= icpu) CYCLE
@@ -189,8 +226,8 @@ CONTAINS
             END DO
           END DO
         END DO
-        iat = iat + atom_p_sp(k)
       END DO
+      iat = iat + atom_p_sp(k)
     END DO
     CALL MPI_GlobSumR2(st, 9)
   END SUBROUTINE stress_ewald

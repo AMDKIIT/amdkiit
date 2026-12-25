@@ -258,10 +258,228 @@ CONTAINS
     END IF
   END FUNCTION nch_of
 
-  ! k points: stage 3.
+  ! k points: complex projections, counterpart of pp_energy_k.
+  ! q = k+G. Both halves are stored, so there is no factor 2.
   SUBROUTINE stress_nl_k(st)
+    USE cell_types, ONLY: cell_volume, gamma_point, gvec, ngpw_l, Gcutoff
+    USE cell_opt_types, ONLY: radial_g_margin
+    USE electronic_state, ONLY: enl, nstate, occ
+    USE ions_types, ONLY: atom_p_sp, atom_t, eigr_pw, hlsg, l_upf, lfval, lpval, &
+         ngh, nghcom, nghmax, nghtol, sp_t, upf_ngh, upf_nghmax, upf_nghtol, wns, wsg
+    USE kpoint_types, ONLY: igk, ngk_l, ngkx_l, nkpt, orb_k, wk, xk
+    USE kpoints, ONLY: k_pool_owns
+    USE max_parameter_pp, ONLY: nspln
+    USE mympi, ONLY: MPI_GlobSumC2, MPI_GlobSumR2s
+    USE parallel_env, ONLY: cp_inter_grp, n_cp_grps
     REAL(KIND=dp), INTENT(OUT) :: st(3, 3)
+    INTEGER :: ia, ib, is, iv, jv, n, isa, iat, isa0, ik, m, il, lp, l, l2, ki, kj, nch
+    INTEGER :: nproj, nloc, slot, ic, lang
+    REAL(KIND=dp) :: vol, gtab, dsum_ab, dsum, weight, delta, xx
+    REAL(KIND=dp) :: q(3), gv(3), qplus(3), qminus(3), h, hp, hm, yp, ym, dy
+    REAL(KIND=dp) :: fval, dfhg, y0, dfy(3)
+    REAL(KIND=dp) :: h1(1), f1(1), df1(1)
+    REAL(KIND=dp), ALLOCATABLE :: gg(:)
+    COMPLEX(KIND=dp) :: p_i, p_j, dp_i, dp_j, phase, sf, beta
+    COMPLEX(KIND=dp), ALLOCATABLE :: proj(:, :, :), dproj(:, :, :), bcol(:, :), dbcol(:, :), block(:, :)
+
     st = 0.0_dp
+    IF (gamma_point) RETURN
+    IF (l_upf) THEN
+      nproj = upf_nghmax
+    ELSE
+      nproj = nghmax
+    END IF
+    IF (nproj < 1) RETURN
+
+    ALLOCATE(gg(nspln), proj(atom_t, nproj, nstate), dproj(atom_t, nproj, nstate))
+    ALLOCATE(bcol(ngkx_l, MAXVAL(atom_p_sp(1:sp_t))), dbcol(ngkx_l, MAXVAL(atom_p_sp(1:sp_t))))
+    ALLOCATE(block(MAXVAL(atom_p_sp(1:sp_t)), nstate))
+    DO il = 1, nspln
+      gg(il) = REAL(il - 1, dp) * (Gcutoff%pw * radial_g_margin) / REAL(nspln - 1, dp)
+    END DO
+    vol = 1.0_dp / SQRT(cell_volume)
+    delta = 1.0e-6_dp
+
+    DO ik = 1, nkpt
+      IF (n_cp_grps > 1) THEN
+        IF (.NOT. k_pool_owns(ik)) CYCLE
+      END IF
+      nloc = ngk_l(ik)
+      IF (nloc < 1) CYCLE
+      CALL project_k(ik, nloc, nproj, proj)
+      DO ib = 1, 3
+        DO ia = 1, 3
+          dproj = (0.0_dp, 0.0_dp)
+          isa0 = 0
+          DO is = 1, sp_t
+            nch = nch_of(is)
+            DO iv = 1, nch
+              IF (l_upf) THEN
+                lp = lpval(iv, is)
+                lang = upf_nghtol(iv, is)
+              ELSE
+                lp = nghcom(iv, is)
+                lang = nghtol(iv, is)
+              END IF
+              xx = 0.0_dp
+              DO il = 1, nspln
+                xx = xx + ABS(wns(il, iv, is))
+              END DO
+              phase = (0.0_dp, -1.0_dp)**lang
+              dbcol = (0.0_dp, 0.0_dp)
+              IF (xx > 1.0e-12_dp) THEN
+                DO m = 1, nloc
+                  slot = igk(m, ik)
+                  IF (slot <= ngpw_l) THEN
+                    gv = gvec(:, slot)
+                    sf = eigr_pw(slot, 1)
+                  ELSE
+                    gv = -gvec(:, slot - ngpw_l)
+                  END IF
+                  q = xk(:, ik) + gv
+                  h = DOT_PRODUCT(q, q)
+                  IF (h < 1.0e-6_dp .OR. h > gg(nspln) + 1.0e-8_dp) CYCLE
+                  h1(1) = h
+                  CALL spline_inter_d(nspln, gg, wns(1, iv, is), h1, f1, df1, 1)
+                  fval = f1(1)
+                  dfhg = df1(1)
+                  CALL ylm_one(lp, q, h, y0)
+                  DO ic = 1, 3
+                    qplus = q
+                    qminus = q
+                    qplus(ic) = qplus(ic) + delta
+                    qminus(ic) = qminus(ic) - delta
+                    hp = DOT_PRODUCT(qplus, qplus)
+                    hm = DOT_PRODUCT(qminus, qminus)
+                    CALL ylm_one(lp, qplus, hp, yp)
+                    CALL ylm_one(lp, qminus, hm, ym)
+                    dy = (yp - ym) / (2.0_dp * delta)
+                    dfy(ic) = dfhg * 2.0_dp * q(ic) * y0 + fval * dy
+                  END DO
+                  DO iat = 1, atom_p_sp(is)
+                    isa = isa0 + iat
+                    IF (slot <= ngpw_l) THEN
+                      sf = eigr_pw(slot, isa)
+                    ELSE
+                      sf = CONJG(eigr_pw(slot - ngpw_l, isa))
+                    END IF
+                    beta = phase * (-q(ib) * dfy(ia) * vol) * sf
+                    dbcol(m, iat) = beta
+                  END DO
+                END DO
+              END IF
+              IF (atom_p_sp(is) > 0) THEN
+                CALL ZGEMM('C', 'N', atom_p_sp(is), nstate, nloc, (1.0_dp, 0.0_dp), &
+                     dbcol, ngkx_l, orb_k(1, 1, ik), ngkx_l, (0.0_dp, 0.0_dp), block, SIZE(block, 1))
+                dproj(isa0 + 1:isa0 + atom_p_sp(is), iv, 1:nstate) = block(1:atom_p_sp(is), 1:nstate)
+              END IF
+            END DO
+            isa0 = isa0 + atom_p_sp(is)
+          END DO
+          CALL MPI_GlobSumC2(dproj, SIZE(dproj))
+
+          dsum_ab = 0.0_dp
+          isa0 = 0
+          DO is = 1, sp_t
+            IF (.NOT. l_upf) THEN
+              DO iv = 1, ngh(is)
+                DO n = 1, nstate
+                  DO iat = 1, atom_p_sp(is)
+                    isa = isa0 + iat
+                    p_i = proj(isa, iv, n)
+                    dp_i = dproj(isa, iv, n)
+                    dsum_ab = dsum_ab + wsg(is, iv) * occ(n) * 2.0_dp * REAL(CONJG(p_i) * dp_i, dp)
+                  END DO
+                END DO
+              END DO
+            ELSE
+              DO iv = 1, upf_ngh(is)
+                l = upf_nghtol(iv, is) + 1
+                ki = lfval(iv, is)
+                lp = lpval(iv, is)
+                DO jv = iv, upf_ngh(is)
+                  l2 = upf_nghtol(jv, is) + 1
+                  IF (l2 == l .AND. lpval(jv, is) == lp) THEN
+                    kj = lfval(jv, is)
+                    dsum = 0.0_dp
+                    DO n = 1, nstate
+                      IF (occ(n) == 0.0_dp) CYCLE
+                      DO iat = 1, atom_p_sp(is)
+                        isa = isa0 + iat
+                        p_i = proj(isa, iv, n)
+                        p_j = proj(isa, jv, n)
+                        dp_i = dproj(isa, iv, n)
+                        dp_j = dproj(isa, jv, n)
+                        dsum = dsum + occ(n) * REAL(CONJG(dp_i) * p_j + CONJG(p_i) * dp_j, dp)
+                      END DO
+                    END DO
+                    weight = 1.0_dp
+                    IF (iv /= jv) weight = 2.0_dp
+                    dsum_ab = dsum_ab + weight * dsum * hlsg(ki, kj, l, is)
+                  END IF
+                END DO
+              END DO
+            END IF
+            isa0 = isa0 + atom_p_sp(is)
+          END DO
+          st(ia, ib) = st(ia, ib) + wk(ik) * dsum_ab
+        END DO
+      END DO
+    END DO
+
+    CALL sum_k_stress(st)
+    DO ia = 1, 3
+      st(ia, ia) = st(ia, ia) - enl
+    END DO
+    DEALLOCATE(gg, proj, dproj, bcol, dbcol, block)
   END SUBROUTINE stress_nl_k
+
+  SUBROUTINE project_k(ik, nloc, nproj, proj)
+    USE electronic_state, ONLY: nstate
+    USE ions_types, ONLY: atom_p_sp, atom_t, sp_t
+    USE kpoint_types, ONLY: ngkx_l, orb_k
+    USE mympi, ONLY: MPI_GlobSumC2
+    USE pseudopotential_k, ONLY: k_beta_species
+    INTEGER, INTENT(IN) :: ik, nloc, nproj
+    COMPLEX(KIND=dp), INTENT(OUT) :: proj(atom_t, nproj, nstate)
+    INTEGER :: is, iv, isa0, nat
+    COMPLEX(KIND=dp), ALLOCATABLE :: beta(:, :), block(:, :)
+
+    proj = (0.0_dp, 0.0_dp)
+    isa0 = 0
+    DO is = 1, sp_t
+      nat = atom_p_sp(is)
+      IF (nat > 0 .AND. nch_of(is) > 0) THEN
+        ALLOCATE(beta(ngkx_l, nat), block(nat, nstate))
+        DO iv = 1, nch_of(is)
+          CALL k_beta_species(ik, is, iv, beta)
+          CALL ZGEMM('C', 'N', nat, nstate, nloc, (1.0_dp, 0.0_dp), &
+               beta, ngkx_l, orb_k(1, 1, ik), ngkx_l, (0.0_dp, 0.0_dp), block, nat)
+          proj(isa0 + 1:isa0 + nat, iv, 1:nstate) = block
+        END DO
+        DEALLOCATE(beta, block)
+      END IF
+      isa0 = isa0 + nat
+    END DO
+    CALL MPI_GlobSumC2(proj, SIZE(proj))
+  END SUBROUTINE project_k
+
+  SUBROUTINE sum_k_stress(st)
+    USE mympi, ONLY: MPI_GlobSumR2s
+    USE parallel_env, ONLY: cp_inter_grp, n_cp_grps
+    REAL(KIND=dp), INTENT(INOUT) :: st(3, 3)
+    INTEGER :: ia, ib
+    ! project_k and the derivative projection are already summed over the
+    ! CP group, so every rank of the group holds the same tensor. Summing
+    ! that tensor again would multiply the stress by the group size.
+    ! Pools own different k points, and those contributions still add.
+    IF (n_cp_grps > 1) THEN
+      DO ib = 1, 3
+        DO ia = 1, 3
+          CALL MPI_GlobSumR2s(st(ia, ib), cp_inter_grp)
+        END DO
+      END DO
+    END IF
+  END SUBROUTINE sum_k_stress
 
 END MODULE stress_nonlocal

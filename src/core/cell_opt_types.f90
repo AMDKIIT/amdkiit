@@ -49,6 +49,11 @@ MODULE cell_opt_types
   !   the exact exchange routines then add up their stress.
   LOGICAL :: want_stress = .FALSE.
 
+  ! Filled by cal_vpot_ex while want_stress is true.
+  ! xc_grad_stress is the GGA part of dE/d eps. xc_vrho is sum_s int V_xc,s rho_v,s.
+  REAL(KIND=dp) :: xc_grad_stress(3, 3) = 0.0_dp
+  REAL(KIND=dp) :: xc_vrho = 0.0_dp
+
   ! Radial tables reach radial_g_margin * Gcutoff. 1 keeps the historical
   ! tables of every task that does not change the cell. Cell updates and the
   ! stress check set it to cell_opt%basis_margin.
