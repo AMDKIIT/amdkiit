@@ -69,9 +69,11 @@
        z2=r(3)
        return 
       case(8)
+        ! Half lengths of the cell. a is the length of the first vector and
+        ! primitive_vec holds lengths in bohr, so the ratios are needed.
         a_pbc(1)=a/2.d0
-        a_pbc(2)=a/2.d0*primitive_vec(2)
-        a_pbc(3)=a/2.d0*primitive_vec(3)
+        a_pbc(2)=a/2.d0*primitive_vec(2)/primitive_vec(1)
+        a_pbc(3)=a/2.d0*primitive_vec(3)/primitive_vec(1)
 
        DO i=1,3
        r(i)=a_pbc(i)*m
