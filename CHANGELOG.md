@@ -16,6 +16,14 @@ All notable changes to AMDKIIT are listed here. Versions follow
   geometry or MD step is above 3 times `GRAD_CUTOFF`, repeat the run with a
   larger `MAX_STEPS`. Runs with converged SCF cycles, *k*-point runs and
   Davidson runs were not affected.
+- Open-shell runs with `SCALE_EXCHANGE`, `SCALE_CORRELATION` or `SCALE_XC`
+  below 1: the scale factor was missing in the exchange-correlation potential.
+  The SCF then converged to wrong orbitals, energies and forces. **Repeat such
+  runs.** Closed-shell runs and runs without these keywords were not affected.
+- Orthorhombic cells: the vector between two atoms was wrapped with a wrong
+  cell length. The energy and forces were wrong when two atoms were several cell
+  lengths apart (four or more in our test), which can happen in long MD runs.
+  Other lattice types were not affected.
 
 ### Changed
 
@@ -24,6 +32,8 @@ All notable changes to AMDKIIT are listed here. Versions follow
   unconverged SCF.
 - The regression references of ten geometry and MD runs with two SCF steps are
   new. The old geometry references contained zero forces.
+- New regression cases `h2_scale_open` and `h2_ortho_wrap`. The reference of
+  `h_exact_x`, an open-shell run with `SCALE_XC: 0`, is new.
 
 ## [2.0.3] - 2026-12-24
 
