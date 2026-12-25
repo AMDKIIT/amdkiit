@@ -6,7 +6,6 @@ Branch `feature/cell_opt`, for a version after 2.0.4. New input: `TASK: CELL_OPT
 
 Stages 1 to 7 are implemented on this branch. `TASK: CELL_OPTIMIZATION` relaxes the atoms and the cell.
 `OUTPUT: STRESS: true` prints the stress of a finished run. Existing tasks are unchanged.
-Not tested yet: the diamond case of section 8.
 
 ## 2. Algorithm
 
