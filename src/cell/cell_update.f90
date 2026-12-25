@@ -23,7 +23,7 @@
 ! -----------------------------------------------------------------------------
 MODULE cell_update
   USE kinds, ONLY: dp
-  USE cell_opt_types, ONLY: cell_opt_todo, cell_opt, cell_enable_table_margin
+  USE cell_opt_types, ONLY: cell_opt, cell_enable_table_margin
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: cell_apply, cell_basis_rebuild, cell_basis_is_valid
@@ -247,8 +247,8 @@ CONTAINS
 
   ! Stage 1 test. Returns at once unless AMDKIIT_CELL_APPLY_CHECK is set.
   ! Identity apply, a small strain, and the inverse strain. The energy of
-  ! the strained cell is written so a second run with the same Miller
-  ! indices can be compared by tools/cell_apply_check.py.
+  ! the strained cell, the cell and the Miller indices are written to
+  ! CELL_APPLY_CHECK.dat for comparison with another run.
   SUBROUTINE cell_apply_run_check()
     USE cell_types, ONLY: a_cell, inyh, ngrho_l, gamma_point
     USE electronic_state, ONLY: etotal
@@ -733,8 +733,11 @@ CONTAINS
     h_rho = 0.0_dp
     h_pw = 0.0_dp
     IF (ngrho_l > 0) h_rho = MAXVAL(hg(1:ngrho_l))
-    IF (ngpw_l > 0) h_pw = MAXVAL(hg(1:ngpw_l))
-    IF (.NOT. gamma_point) THEN
+    IF (gamma_point) THEN
+      IF (ngpw_l > 0) h_pw = MAXVAL(hg(1:ngpw_l))
+    ELSE
+      ! With k points the G list reaches (sqrt(Gcut) + kmax)**2, past the
+      ! wavefunction tables by design. Only |k+G|**2 of the basis counts.
       DO ik = 1, nkpt
         DO m = 1, ngk_l(ik)
           h_pw = MAX(h_pw, hgk(m, ik))

@@ -66,14 +66,4 @@ CONTAINS
   END SUBROUTINE cell_enable_table_margin
 
 
-
-  ! Placeholder of a routine that is planned but not written yet.
-  ! Remove it together with its last call.
-  SUBROUTINE cell_opt_todo(name)
-    USE parallel_env, ONLY: ionode
-    CHARACTER(LEN=*), INTENT(IN) :: name
-    IF (ionode) WRITE(6, '(3A)') 'Cell optimization: ', name, ' is not implemented yet'
-    STOP
-  END SUBROUTINE cell_opt_todo
-
 END MODULE cell_opt_types

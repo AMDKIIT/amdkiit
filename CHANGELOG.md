@@ -13,6 +13,9 @@ All notable changes to AMDKIIT are listed here. Versions follow
   `RESTART_CELL.<slot>`.
 - `OUTPUT: STRESS: true` prints the stress and the pressure at the end of a
   run.
+- With `USE_ACE`, a cell optimization or `OUTPUT: STRESS` sets `ACE_REFRESH` to
+  5 if it is 0. The stress and the forces are wrong with a projector that is
+  never refreshed.
 
 ## [2.0.4] - 2026-12-25
 

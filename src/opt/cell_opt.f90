@@ -29,6 +29,10 @@
 !   The basis is also rebuilt when a step would leave the table margin.
 !   The run is finished when the first point of a new basis is already converged.
 !
+! PULAY_CORRECTION: w (stress_pulay_weight) is evaluated once per basis. The
+!   stress gains w/Omega and H gains w ln(Omega/Omega_basis), its integral, so
+!   the minimizer still sees an exact gradient.
+!
 ! Called from: main, in place of optimize.
 ! Plan: doc/plans/CELL_OPT_PLAN.md, sections 2 to 6.
 ! -----------------------------------------------------------------------------
@@ -50,7 +54,7 @@ CONTAINS
   SUBROUTINE cell_optimize()
     USE cell_opt_types, ONLY: cell_opt, stress, au2gpa
     USE cell_types, ONLY: a_cell, cell_volume, gamma_point
-    USE cell_update, ONLY: cell_apply, cell_basis_rebuild, cell_frac_from_atco, &
+    USE cell_update, ONLY: cell_apply, cell_basis_matrix, cell_basis_rebuild, &
          cell_note_basis, cell_rebuilt, radial_tables_rebuild
     USE do_opt, ONLY: electronic_step
     USE electronic_state, ONLY: etotal, orb, use_ace, status_ace
@@ -65,14 +69,15 @@ CONTAINS
          restart_write_geoopt_state
     USE run_control, ONLY: read_restart, restart_freq, scf_converged, write_restart
     USE sqnm, ONLY: sqnm_state, sqnm_init, sqnm_step
-    USE stress_module, ONLY: stress_pulay_add, stress_total, stress_print
+    USE stress_module, ONLY: stress_pulay_weight, stress_total, stress_print
     USE wfn_initialize, ONLY: ortho_gs
     INTEGER :: istep, is, ia, iat, nbasis, istep0, last_step
     REAL(KIND=dp) :: a_new(3, 3)
     REAL(KIND=dp) :: p_au, enthalpy, fmax, smax, pressure
     REAL(KIND=dp), ALLOCATABLE :: x(:), g(:), frac(:, :), force_save(:, :, :)
     TYPE(sqnm_state) :: opt
-    LOGICAL :: accepted, converged, checked, finished, fresh_basis
+    REAL(KIND=dp) :: a_bas(3, 3), pulay_w
+    LOGICAL :: accepted, converged, checked, finished, fresh_basis, have_w
     CHARACTER(LEN=32) :: env
     INTEGER :: env_stat
 
@@ -114,6 +119,8 @@ CONTAINS
     converged = .FALSE.
     finished = .FALSE.
     fresh_basis = .FALSE.
+    have_w = .FALSE.
+    pulay_w = 0.0_dp
     nbasis = 1
     istep0 = 0
     last_step = 0
@@ -123,7 +130,7 @@ CONTAINS
         STOP
       END IF
       CALL restart_take_geometry(istep0, a_new, frac)
-      CALL restart_take_reference(a0, nbasis, fresh_basis)
+      CALL restart_take_reference(a0, nbasis, fresh_basis, have_w, pulay_w)
       CALL invert3(a0, a0_inv)
       len0(1) = SQRT(DOT_PRODUCT(a0(:, 1), a0(:, 1)))
       len0(2) = SQRT(DOT_PRODUCT(a0(:, 2), a0(:, 2)))
@@ -136,6 +143,12 @@ CONTAINS
         CALL k_restart_ortho()
       END IF
       CALL restart_take_sqnm(opt)
+      ! A changed PULAY_CORRECTION changes the objective: start a new history.
+      IF (have_w .NEQV. cell_opt%pulay_correction) THEN
+        CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
+        have_w = .FALSE.
+        pulay_w = 0.0_dp
+      END IF
     END IF
 
     DO WHILE (.NOT. finished)
@@ -155,7 +168,14 @@ CONTAINS
       ! the local and nonlocal parts. Keep the force of the electronic step.
       force_save = force
       CALL stress_total()
-      IF (cell_opt%pulay_correction) CALL stress_pulay_add()
+      IF (cell_opt%pulay_correction) THEN
+        IF (.NOT. have_w) CALL stress_pulay_weight(pulay_w)
+        have_w = .TRUE.
+        DO is = 1, 3
+          stress(is, is) = stress(is, is) + pulay_w / cell_volume
+        END DO
+        IF (ionode) WRITE(6, '(A,F12.4,A)') '  Pulay pressure ', -pulay_w / cell_volume * au2gpa, ' GPa'
+      END IF
       force = force_save
       CALL stress_print()
       CALL cell_pack(x, g, p_au)
@@ -170,6 +190,10 @@ CONTAINS
       smax = stress_error(stress, p_au)
       pressure = -(stress(1, 1) + stress(2, 2) + stress(3, 3)) / 3.0_dp
       enthalpy = etotal + p_au * cell_volume
+      IF (have_w) THEN
+        CALL cell_basis_matrix(a_bas)
+        enthalpy = enthalpy + pulay_w * LOG(cell_volume / reference_volume(a_bas))
+      END IF
       converged = scf_converged .AND. fmax <= cell_opt%g_cutoff .AND. &
            smax * au2gpa <= cell_opt%stress_cutoff
 
@@ -186,7 +210,8 @@ CONTAINS
 
       CALL write_cell_trajectory(istep)
       IF (write_restart .AND. restart_freq > 0) THEN
-        IF (MOD(istep, restart_freq) == 0) CALL cell_checkpoint(istep, opt, a0, nbasis, fresh_basis)
+        IF (MOD(istep, restart_freq) == 0) &
+             CALL cell_checkpoint(istep, opt, a0, nbasis, fresh_basis, have_w, pulay_w)
       END IF
 
       IF (converged) THEN
@@ -207,7 +232,7 @@ CONTAINS
         EXIT
       END IF
       IF (maxruntime_reached(istep)) THEN
-        IF (write_restart) CALL cell_checkpoint(istep, opt, a0, nbasis, fresh_basis)
+        IF (write_restart) CALL cell_checkpoint(istep, opt, a0, nbasis, fresh_basis, have_w, pulay_w)
         finished = .TRUE.
         EXIT
       END IF
@@ -223,13 +248,18 @@ CONTAINS
       CALL cell_apply(a_new, frac)
       IF (cell_rebuilt()) THEN
         nbasis = nbasis + 1
+        CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
+        fresh_basis = .TRUE.
+        have_w = .FALSE.
+        pulay_w = 0.0_dp
         IF (nbasis > cell_opt%max_basis) THEN
-          IF (ionode) WRITE(6, '(A)') 'CELL OPTIMIZATION STOPPED: MAX_BASIS'
+          IF (ionode) THEN
+            WRITE(6, '(A)') 'CELL OPTIMIZATION STOPPED: MAX_BASIS'
+            WRITE(6, '(A)') '  The final cell is the next trial cell. Its energy was not calculated.'
+          END IF
           finished = .TRUE.
           EXIT
         END IF
-        CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
-        fresh_basis = .TRUE.
       END IF
       IF (gamma_point) THEN
         CALL ortho_gs(orb)
@@ -248,18 +278,22 @@ CONTAINS
     ! The first point of a new basis is already converged: the Pulay error
     ! of the previous basis did not move the minimum past the thresholds.
     IF (fresh_basis .OR. nbasis >= cell_opt%max_basis) THEN
+      IF (.NOT. fresh_basis .AND. ionode) WRITE(6, '(A)') &
+           'NOTE: MAX_BASIS reached. The result was not checked on a new plane-wave basis.'
       finished = .TRUE.
       EXIT
     END IF
     CALL cell_basis_rebuild()
     nbasis = nbasis + 1
     fresh_basis = .TRUE.
+    have_w = .FALSE.
+    pulay_w = 0.0_dp
     CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
     istep0 = 0
     converged = .FALSE.
     END DO
     IF (converged .AND. ionode) WRITE(6, '(A)') 'CELL OPTIMIZATION CONVERGED'
-    IF (write_restart) CALL cell_checkpoint(last_step, opt, a0, nbasis, fresh_basis)
+    IF (write_restart) CALL cell_checkpoint(last_step, opt, a0, nbasis, fresh_basis, have_w, pulay_w)
 
     IF (ionode) THEN
       WRITE(6, '(A)') 'Final coordinates (bohr)'
@@ -274,20 +308,20 @@ CONTAINS
     DEALLOCATE(x, g, frac, force_save)
   END SUBROUTINE cell_optimize
 
-  SUBROUTINE cell_checkpoint(istep, opt, a_ref, nbasis, fresh)
+  SUBROUTINE cell_checkpoint(istep, opt, a_ref, nbasis, fresh, have_w, pulay_w)
     USE cell_types, ONLY: gamma_point
     USE restart_cell, ONLY: restart_write_cell
     USE restart_k, ONLY: restart_write_geo_k
     USE restart_write_mod, ONLY: restart_mapgp_reset, restart_write_geoopt_state
     USE sqnm, ONLY: sqnm_state
     INTEGER, INTENT(IN) :: istep, nbasis
-    LOGICAL, INTENT(IN) :: fresh
-    REAL(KIND=dp), INTENT(IN) :: a_ref(3, 3)
+    LOGICAL, INTENT(IN) :: fresh, have_w
+    REAL(KIND=dp), INTENT(IN) :: a_ref(3, 3), pulay_w
     TYPE(sqnm_state), INTENT(IN) :: opt
 
     CALL restart_mapgp_reset()
     CALL restart_write_mod_gather()
-    CALL restart_write_cell(istep, opt, a_ref, nbasis, fresh)
+    CALL restart_write_cell(istep, opt, a_ref, nbasis, fresh, have_w, pulay_w)
     IF (gamma_point) THEN
       CALL restart_write_geoopt_state()
     ELSE
@@ -328,10 +362,11 @@ CONTAINS
       END DO
     END DO
 
-    st = stress
+    ! dH/dA = Omega (stress + P I) A^-T. The constraint acts on the sum, or
+    ! the pressure would push a SHAPE run along the fixed volume.
+    st = stress + p_au * identity3()
     CALL cell_constrain(st)
-    ! dH/dA = Omega (stress + P I) A^-T
-    dhda = cell_volume * MATMUL(st + p_au * identity3(), TRANSPOSE(ainv))
+    dhda = cell_volume * MATMUL(st, TRANSPOSE(ainv))
     CALL lattice_constrain_grad(dhda, a_cell)
 
     DO jc = 1, 3
@@ -445,8 +480,9 @@ CONTAINS
   ! The target of component (a,b) is -P on the diagonal and 0 otherwise.
   REAL(KIND=dp) FUNCTION stress_error(st, p_au) RESULT(err)
     USE cell_opt_types, ONLY: cell_opt
+    USE cell_types, ONLY: a_cell
     REAL(KIND=dp), INTENT(IN) :: st(3, 3), p_au
-    REAL(KIND=dp) :: res(3, 3), tr
+    REAL(KIND=dp) :: ainv(3, 3), res(3, 3), tr
     INTEGER :: i, j
 
     res = st
@@ -463,6 +499,16 @@ CONTAINS
       res(1, 1) = res(1, 1) - tr
       res(2, 2) = res(2, 2) - tr
       res(3, 3) = res(3, 3) - tr
+    CASE ('AXES')
+      ! (1/Omega) dH/d ln|a_j| = a_j . (res A^-T)_j. The angles are fixed, so
+      ! the remaining shear stress is not a residual.
+      CALL invert3(a_cell, ainv)
+      res = MATMUL(res, TRANSPOSE(ainv))
+      err = 0.0_dp
+      DO j = 1, 3
+        err = MAX(err, ABS(DOT_PRODUCT(a_cell(:, j), res(:, j))))
+      END DO
+      RETURN
     END SELECT
     err = 0.0_dp
     DO j = 1, 3

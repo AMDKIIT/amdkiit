@@ -14,7 +14,7 @@ MODULE stress_module
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
-  PUBLIC :: stress_total, stress_print, stress_guard, stress_pulay_add
+  PUBLIC :: stress_total, stress_print, stress_guard, stress_pulay_weight
 
 CONTAINS
 
@@ -115,30 +115,50 @@ CONTAINS
     END IF
   END SUBROUTINE stress_print
 
-  ! Estimated Pulay stress. The fixed plane-wave set lowers the effective
-  ! cutoff when the cell expands, so the calculated pressure is too tensile.
+  ! Estimated Pulay correction of a fixed plane-wave set.
+  ! At fixed Miller indices the effective cutoff falls as Omega**(-2/3), so
+  !   dE/dOmega (constant cutoff) = dE/dOmega (fixed set) + w/Omega,
+  !   w = (2/3) Ecut dE/dEcut.
+  ! E falls with the cutoff, so w < 0 and the corrected pressure is higher.
   ! dE/dEcut comes from the energy rise after the outer shell of the present
-  ! orbitals is removed. The correction is hydrostatic:
-  !   P_Pulay = -(2/3) (Ecut/Omega) dE/dEcut
-  ! and AMDKIIT stores stress = -pressure on the diagonal, so each diagonal
-  ! component gains P_Pulay. Ecut enters in Hartree (cutoff%pw is Rydberg).
-  SUBROUTINE stress_pulay_add()
-    USE cell_opt_types, ONLY: au2gpa, stress
-    USE cell_types, ONLY: cell_volume, cutoff, gamma_point, Gcutoff, hg, ngpw_l
+  ! orbitals is removed. The shell is widened if it holds no plane wave.
+  ! cell_optimize keeps w for one basis, adds w/Omega to the diagonal stress and
+  ! w ln(Omega/Omega_basis) to the enthalpy, so both stay consistent.
+  ! Ecut enters in Hartree (cutoff%pw is Rydberg).
+  SUBROUTINE stress_pulay_weight(w)
+    USE cell_types, ONLY: cutoff, gamma_point, Gcutoff, hg, ngpw_l
     USE cell_update, ONLY: cell_energy_refresh
     USE electronic_state, ONLY: etotal, nstate, orb
     USE kpoint_types, ONLY: hgk, ngk_l, nkpt, orb_k
     USE kpoints, ONLY: k_pool_owns
+    USE mympi, ONLY: MPI_GlobMaxR2s
     USE parallel_env, ONLY: ionode, n_cp_grps
     USE restart_k, ONLY: k_restart_ortho
     USE wfn_initialize, ONLY: ortho_gs
-    REAL(KIND=dp), PARAMETER :: delta = 0.08_dp
-    REAL(KIND=dp) :: e_full, e_low, ecut_ha, dedcut, p_pulay, gcut
+    REAL(KIND=dp), INTENT(OUT) :: w
+    REAL(KIND=dp), PARAMETER :: delta0 = 0.08_dp
+    REAL(KIND=dp) :: delta, e_full, e_low, ecut_ha, dedcut, gcut, hmax
+    INTEGER :: itry
     COMPLEX(KIND=dp), ALLOCATABLE :: orb_save(:, :), orb_k_save(:, :, :)
     INTEGER :: ig, ik, m
 
     e_full = etotal
-    gcut = (1.0_dp - delta) * Gcutoff%pw
+    ! Largest |k+G|**2 of the basis. The removed shell must contain it.
+    hmax = 0.0_dp
+    IF (gamma_point) THEN
+      IF (ngpw_l > 0) hmax = MAXVAL(hg(1:ngpw_l))
+    ELSE
+      DO ik = 1, nkpt
+        IF (ngk_l(ik) > 0) hmax = MAX(hmax, MAXVAL(hgk(1:ngk_l(ik), ik)))
+      END DO
+    END IF
+    CALL MPI_GlobMaxR2s(hmax)
+    delta = delta0
+    DO itry = 1, 5
+      gcut = (1.0_dp - delta) * Gcutoff%pw
+      IF (hmax > gcut) EXIT
+      delta = delta + delta0
+    END DO
     IF (gamma_point) THEN
       ALLOCATE(orb_save(ngpw_l, nstate))
       orb_save = orb(1:ngpw_l, :)
@@ -173,15 +193,10 @@ CONTAINS
 
     ecut_ha = 0.5_dp * cutoff%pw
     dedcut = (e_full - e_low) / (delta * ecut_ha)
-    ! e_low is the energy without the outer shell, so e_full - e_low is negative
-    ! when the shell lowers the energy. dE/dEcut is then negative.
-    p_pulay = -(2.0_dp / 3.0_dp) * (ecut_ha / cell_volume) * dedcut
-    stress(1, 1) = stress(1, 1) + p_pulay
-    stress(2, 2) = stress(2, 2) + p_pulay
-    stress(3, 3) = stress(3, 3) + p_pulay
-    IF (ionode) WRITE(6, '(A,F12.4,A,ES12.4)') '  Pulay pressure ', p_pulay * au2gpa, &
-         ' GPa  dE/dEcut ', dedcut
-  END SUBROUTINE stress_pulay_add
+    w = (2.0_dp / 3.0_dp) * ecut_ha * dedcut
+    IF (ionode) WRITE(6, '(A,ES12.4,A,F6.2)') '  Pulay estimate: dE/dEcut ', dedcut, &
+         '  shell width / Ecut ', delta
+  END SUBROUTINE stress_pulay_weight
 
   ! Stops for a charged cell, a meta-GGA, or a range-separated hybrid.
   SUBROUTINE stress_guard()

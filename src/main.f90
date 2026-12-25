@@ -70,10 +70,11 @@ PROGRAM main_dftk
   END IF
   ! beta_psi is allocated by the Gamma projections (fnl / upf_fnl) only. The k path
   ! uses beta_psi_k and never allocates it.
+  ! A cell optimization that stops right after a basis rebuild has no V_POT.
+  IF (ASSOCIATED(V_POT)) DEALLOCATE(V_POT)
+  IF (ASSOCIATED(beta_g)) DEALLOCATE(beta_g)
   IF (gamma_point) THEN
-    DEALLOCATE(V_POT,beta_g,beta_psi)
-  ELSE
-    DEALLOCATE(V_POT,beta_g)
+    IF (ASSOCIATED(beta_psi)) DEALLOCATE(beta_psi)
   END IF
   ! TASK: BANDS computes no total energy.
   IF (ionode .AND. TASK_OPTION /= 'BANDS') CALL eprint

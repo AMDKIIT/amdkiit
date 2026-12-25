@@ -602,6 +602,13 @@ ENDIF
       IF (IONODE) WRITE(*,*) "ERROR: ACE_REFRESH must be >= 0. Value = ", ace_refresh_every
       STOP
     END IF
+    ! With ACE_REFRESH = 0 the projector stays that of the starting orbitals. The
+    ! energy is then not stationary and the forces and the stress are wrong.
+    IF (use_ace .AND. ace_refresh_every == 0 .AND. &
+        (task_option == 'CELL_OPTIMIZATION' .OR. stress_output)) THEN
+      ace_refresh_every = 5      ! 10 and more can make the SCF diverge
+      IF (IONODE) WRITE(6, '(A)') 'NOTE: the stress needs a refreshed ACE projector. ACE_REFRESH is set to 5.'
+    END IF
 
     IF (IONODE .AND. debug) WRITE(*,*) "DEBUG: USE_ACE = ", use_ace
     IF (IONODE .AND. debug) WRITE(*,*) "DEBUG: ACE_REFRESH = ", ace_refresh_every

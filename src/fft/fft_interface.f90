@@ -542,7 +542,9 @@ END SUBROUTINE matmov
   ! PHASE5-FFT self-check (runs once after prepare_fft).
   !   A. sum_rank ngpw_l  == global ngpw
   !   B. sum_rank ngrho_l == global ngrho
-  !   C. local hg is non-decreasing (|G|^2 shells after sort_gvectors)
+  !   C. local hg is non-decreasing (|G|^2 shells after sort_gvectors), up to
+  !      the tie-breaker of distribute_gvectors: the sort key is
+  !      |G|^2 (1 +- 1e-12 sqrt(ig)), so nearly equal shells may interleave.
   !   D. exactly one rank owns G=0 when Gamma sampling is on
   !   E. 1D FFTW round-trip on a short vector (plan cache + execute path)
   USE kinds
@@ -550,7 +552,7 @@ END SUBROUTINE matmov
   USE cell_types, ONLY: Ggridinfo, ngpw, ngrho, ngrho_l, hg, g0_stat, g0_ip
   IMPLICIT NONE
   INTEGER :: ip, sum_pw, sum_rho, ig, nrt
-  REAL(KIND=dp) :: max_drop, err
+  REAL(KIND=dp) :: max_drop, err, tie
   COMPLEX*16 :: a(16), b(16), c(16), a0(16)
   sum_pw = 0
   sum_rho = 0
@@ -567,8 +569,9 @@ END SUBROUTINE matmov
     STOP 'PHASE5-FFT layout: rho count'
   ENDIF
   max_drop = 0.0_dp
+  tie = 4.0e-12_dp*SQRT(REAL(ngrho,dp))
   DO ig=2,ngrho_l
-    IF(hg(ig) + 1.0e-12_dp < hg(ig-1)) max_drop = MAX(max_drop, hg(ig-1)-hg(ig))
+    IF(hg(ig) + 1.0e-12_dp + tie*hg(ig-1) < hg(ig-1)) max_drop = MAX(max_drop, hg(ig-1)-hg(ig))
   ENDDO
   IF(max_drop > 0.0_dp) THEN
     IF(ionode) WRITE(6,'(A,ES12.4)') 'PHASE5-FFT FAIL: hg not sorted, drop=', max_drop

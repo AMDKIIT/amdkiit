@@ -40,7 +40,7 @@ SUBROUTINE initialize
   USE total_energy_k, ONLY: k_ewald_shells
   USE total_charge_mod, ONLY: apply_total_charge
   USE restart_write_mod
-  USE restart_cell, ONLY: restart_read_cell
+  USE restart_cell, ONLY: restart_cell_loaded, restart_k_setup, restart_read_cell
   USE restart_k, ONLY: k_restart_ortho, restart_read_geo_k, restart_read_wf_k
   USE timers
   IMPLICIT NONE
@@ -182,7 +182,11 @@ SUBROUTINE initialize
     CALL set_ngvectors
     CALL set_reciprocal
   ELSE
-    CALL kpt_setup(b_cell, Gcutoff%pw, Gcutoff%rho)
+    IF (restart_cell_loaded()) THEN
+      CALL restart_k_setup()
+    ELSE
+      CALL kpt_setup(b_cell, Gcutoff%pw, Gcutoff%rho)
+    END IF
     CALL kpt_apply_list_cutoff(Gcutoff%pw)
     CALL set_ngvectors
     CALL set_reciprocal

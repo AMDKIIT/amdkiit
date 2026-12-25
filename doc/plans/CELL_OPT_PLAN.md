@@ -6,6 +6,7 @@ Branch `feature/cell_opt`, for a version after 2.0.4. New input: `TASK: CELL_OPT
 
 Stages 1 to 7 are implemented on this branch. `TASK: CELL_OPTIMIZATION` relaxes the atoms and the cell.
 `OUTPUT: STRESS: true` prints the stress of a finished run. Existing tasks are unchanged.
+Not tested yet: the diamond case of section 8.
 
 ## 2. Algorithm
 
@@ -67,7 +68,7 @@ A step with an unconverged SCF never counts as converged (`scf_converged`, as in
 | `src/opt/cell_opt.f90` | Driver, change of variables, constraints |
 | `src/io/restart_cell.f90` | Cell restart file, extended XYZ trajectory |
 
-### Changes in existing files (line numbers of commit 1edfbf0; none made yet)
+### Changes in existing files (line numbers of commit 1edfbf0)
 
 | Place | Change |
 |---|---|

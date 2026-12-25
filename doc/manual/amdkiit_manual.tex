@@ -964,7 +964,8 @@ Convergence threshold on the largest nuclear force component.
 \begin{keyword}{CELL-STRESS}{STRESS\_CUTOFF}{real (GPa)}{0.05}{\Avail}
 Convergence threshold on the largest stress component, after the target
 pressure is subtracted. For \texttt{VOLUME} the threshold applies to the
-pressure.
+pressure, for \texttt{SHAPE} to the stress without its trace, and for
+\texttt{AXES} to the stress along the three lattice vectors.
 \end{keyword}
 
 \begin{keyword}{CELL-BASIS}{MAX\_BASIS}{integer}{5}{\Avail}
@@ -972,10 +973,10 @@ Maximum number of plane-wave sets, including the set of the input cell.
 \end{keyword}
 
 \begin{keyword}{CELL-PULAY}{PULAY\_CORRECTION}{logical}{\texttt{false}}{\Avail}
-Add an estimate of the Pulay stress to the diagonal of the stress tensor.
-The estimate comes from the energy change when the outer shell of the present
-plane waves is removed. It reduces the number of basis rebuilds. It is not
-used by default.
+Correct the stress and the enthalpy for the fixed plane-wave set. A fixed set
+makes the pressure too low. The estimate comes from the energy change when the
+outer shell of the plane waves is removed, once for every basis. It is
+approximate and depends on the cutoff. It is not used by default.
 \end{keyword}
 
 %% ---------------------------------------------------------------------
@@ -1199,6 +1200,9 @@ at $\Gamma$ and at $k$ points, closed and open shell.
 \texttt{0}: build the ACE projector only at the first SCF step.
 $N>0$: rebuild it every $N$ steps, then once more after convergence, and
 converge again on that projector.
+With \texttt{0} the forces and the stress are not accurate, so
+\texttt{CELL\_OPTIMIZATION} and \kwref{OUT-STRESS}{STRESS} use 5 instead.
+Values of 10 and more can make the SCF diverge.
 \end{keyword}
 
 \begin{keyword}{DFT-MTS}{USE\_MTS}{logical}{\texttt{false}}{\Avail}

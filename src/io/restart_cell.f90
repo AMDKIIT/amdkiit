@@ -20,15 +20,18 @@ MODULE restart_cell
   PRIVATE
   PUBLIC :: restart_write_cell, restart_read_cell, write_cell_trajectory
   PUBLIC :: restart_cell_loaded, restart_take_geometry, restart_take_sqnm
-  PUBLIC :: restart_take_reference
+  PUBLIC :: restart_take_reference, restart_k_setup
 
   LOGICAL, SAVE :: loaded = .FALSE.
   INTEGER, SAVE :: saved_step = 0
   INTEGER, SAVE :: saved_atoms = 0
   INTEGER, SAVE :: saved_nbasis = 1
   LOGICAL, SAVE :: saved_fresh = .FALSE.
+  LOGICAL, SAVE :: saved_have_w = .FALSE.     ! Pulay weight of the basis, if used
+  REAL(KIND=dp), SAVE :: saved_w = 0.0_dp
   REAL(KIND=dp), SAVE :: a_now(3, 3) = 0.0_dp
   REAL(KIND=dp), SAVE :: a_ref(3, 3) = 0.0_dp
+  REAL(KIND=dp), SAVE :: b_fold(3, 3) = 0.0_dp      ! reciprocal cell that folded the k list
   REAL(KIND=dp), ALLOCATABLE, SAVE :: frac_now(:, :)
   TYPE(sqnm_state), SAVE :: saved_opt
 
@@ -49,13 +52,15 @@ CONTAINS
   ! Reference cell of the scaled variables, and the basis-loop counters.
   ! a_ref is the cell at the start of the run. It is not the basis cell:
   ! after a rebuild those two differ, and the saved SQNM history uses a_ref.
-  SUBROUTINE restart_take_reference(a, nbasis, fresh)
-    REAL(KIND=dp), INTENT(OUT) :: a(3, 3)
+  SUBROUTINE restart_take_reference(a, nbasis, fresh, have_w, w)
+    REAL(KIND=dp), INTENT(OUT) :: a(3, 3), w
     INTEGER, INTENT(OUT) :: nbasis
-    LOGICAL, INTENT(OUT) :: fresh
+    LOGICAL, INTENT(OUT) :: fresh, have_w
     a = a_ref
     nbasis = saved_nbasis
     fresh = saved_fresh
+    have_w = saved_have_w
+    w = saved_w
   END SUBROUTINE restart_take_reference
 
   SUBROUTINE restart_take_sqnm(opt)
@@ -79,15 +84,15 @@ CONTAINS
     opt%step = saved_opt%step
   END SUBROUTINE restart_take_sqnm
 
-  SUBROUTINE restart_write_cell(istep, opt, a_ref_in, nbasis, fresh)
+  SUBROUTINE restart_write_cell(istep, opt, a_ref_in, nbasis, fresh, have_w, w)
     USE cell_types, ONLY: a_cell, a_lattice
     USE cell_update, ONLY: cell_basis_matrix, cell_frac_from_atco
     USE ions_types, ONLY: atom_t
     USE parallel_env, ONLY: ionode
     USE run_control, ONLY: restart_nfiles, restart_write_count
     INTEGER, INTENT(IN) :: istep, nbasis
-    LOGICAL, INTENT(IN) :: fresh
-    REAL(KIND=dp), INTENT(IN) :: a_ref_in(3, 3)
+    LOGICAL, INTENT(IN) :: fresh, have_w
+    REAL(KIND=dp), INTENT(IN) :: a_ref_in(3, 3), w
     TYPE(sqnm_state), INTENT(IN) :: opt
     INTEGER :: slot, ia, iv, ih
     REAL(KIND=dp) :: a_basis(3, 3), frac(3, atom_t)
@@ -111,7 +116,7 @@ CONTAINS
     WRITE(521, '(3ES24.16)') a_cell
     WRITE(521, '(3ES24.16)') a_basis
     WRITE(521, '(3ES24.16)') a_ref_in
-    WRITE(521, '(I8,L4)') nbasis, fresh
+    WRITE(521, '(I8,2L4,ES24.16)') nbasis, fresh, have_w, w
     WRITE(521, '(I8)') atom_t
     DO ia = 1, atom_t
       WRITE(521, '(3ES24.16)') frac(:, ia)
@@ -134,18 +139,19 @@ CONTAINS
   ! Restore the basis cell, the frozen unit and the atoms. The present cell is
   ! kept for cell_optimize, which applies it after the orbitals are read.
   SUBROUTINE restart_read_cell(istep)
-    USE cell_types, ONLY: a_cell, a_lattice, b_cell, cell_volume, cutoff, Gcutoff, &
+    USE cell_types, ONLY: a_cell, a_lattice, b_cell, cell_volume, cutoff, gamma_point, Gcutoff, &
          nrgrids, twopibya, twopibya2, use_user_mesh, user_mesh
     USE cell_update, ONLY: cell_set_basis
     USE constants, ONLY: pi
     USE ions_types, ONLY: atco, atom_p_sp, atom_t, sp_t
     USE mympi, ONLY: MPI_IBcast, MPI_RBcast, MPI_RBcasts
     USE parallel_env, ONLY: cp_ionode, ionode
+    USE restart_k, ONLY: k_restart_expect_cell
     USE run_control, ONLY: restart_read_slot
     USE set_cell, ONLY: get_cell_volume, set_b_cell, set_r_grids
     INTEGER, INTENT(OUT) :: istep
     INTEGER :: ia, iv, ih, n_in, ios, is, iat, flag(8)
-    REAL(KIND=dp) :: a_basis(3, 3), alat, frac(3, atom_t)
+    REAL(KIND=dp) :: a_basis(3, 3), alat, b_now(3, 3), frac(3, atom_t)
     LOGICAL :: fresh
     REAL(KIND=dp) :: alpha, e_old, gain
     CHARACTER(LEN=16) :: slot_str
@@ -176,6 +182,8 @@ CONTAINS
     frac = 0.0_dp
     saved_nbasis = 1
     fresh = .FALSE.
+    saved_have_w = .FALSE.
+    saved_w = 0.0_dp
     alpha = 0.0_dp
     e_old = 0.0_dp
     gain = 0.0_dp
@@ -189,7 +197,7 @@ CONTAINS
       READ(521, *, IOSTAT=ios) a_now
       READ(521, *, IOSTAT=ios) a_basis
       READ(521, *, IOSTAT=ios) a_ref
-      READ(521, *, IOSTAT=ios) saved_nbasis, fresh
+      READ(521, *, IOSTAT=ios) saved_nbasis, fresh, saved_have_w, saved_w
       READ(521, *, IOSTAT=ios) n_in
       IF (n_in == atom_t) THEN
         DO ia = 1, atom_t
@@ -222,9 +230,12 @@ CONTAINS
     flag(8) = saved_nbasis
     flag(1) = 0
     IF (fresh) flag(1) = 1
+    IF (saved_have_w) flag(1) = flag(1) + 2
     CALL MPI_IBcast(flag, 8)
     saved_nbasis = flag(8)
-    saved_fresh = flag(1) /= 0
+    saved_fresh = MOD(flag(1), 2) == 1
+    saved_have_w = flag(1) >= 2
+    CALL MPI_RBcasts(saved_w, 1)
     CALL MPI_RBcasts(alpha, 1)
     CALL MPI_RBcasts(e_old, 1)
     CALL MPI_RBcasts(gain, 1)
@@ -250,6 +261,13 @@ CONTAINS
       CALL set_r_grids(a_cell, cutoff%rho, nrgrids)
     END IF
     CALL cell_set_basis(a_basis)
+    ! The coefficient file holds k of the present cell, and the k list was
+    ! folded in the first cell of the run.
+    IF (.NOT. gamma_point) THEN
+      CALL reciprocal_of(a_now, b_now)
+      CALL k_restart_expect_cell(b_now)
+      CALL reciprocal_of(a_ref, b_fold)
+    END IF
 
     saved_atoms = atom_t
     IF (ALLOCATED(frac_now)) DEALLOCATE(frac_now)
@@ -263,6 +281,38 @@ CONTAINS
          alpha, e_old, gain)
     IF (ionode) WRITE(6, '(A,I6)') 'Cell restart: continuing after step ', saved_step
   END SUBROUTINE restart_read_cell
+
+  ! k list of a restarted run: folded in the first cell of the run, so that it
+  ! is the same list as before the stop, then moved to the basis cell.
+  SUBROUTINE restart_k_setup()
+    USE cell_types, ONLY: b_cell, Gcutoff
+    USE kpoint_types, ONLY: nk_full, xk_full
+    USE kpoints, ONLY: kpt_cart_to_crystal, kpt_refresh_cell, kpt_setup
+    REAL(KIND=dp) :: kf(3)
+    INTEGER :: ik
+
+    CALL kpt_setup(b_fold, Gcutoff%pw, Gcutoff%rho)
+    IF (ALLOCATED(xk_full)) THEN
+      DO ik = 1, nk_full
+        CALL kpt_cart_to_crystal(b_fold, xk_full(:, ik), kf)
+        xk_full(:, ik) = MATMUL(b_cell, kf)
+      END DO
+    END IF
+    CALL kpt_refresh_cell(b_cell, Gcutoff%rho)
+  END SUBROUTINE restart_k_setup
+
+  SUBROUTINE reciprocal_of(a, b)
+    USE cell_types, ONLY: a_lattice
+    USE set_cell, ONLY: set_b_cell
+    REAL(KIND=dp), INTENT(IN) :: a(3, 3)
+    REAL(KIND=dp), INTENT(OUT) :: b(3, 3)
+    REAL(KIND=dp), POINTER :: ap(:, :), bp(:, :)
+    ALLOCATE(ap(3, 3), bp(3, 3))
+    ap = a
+    CALL set_b_cell(a_lattice, ap, bp)
+    b = bp
+    DEALLOCATE(ap, bp)
+  END SUBROUTINE reciprocal_of
 
   SUBROUTINE read_sqnm_tail(filename, n, nhist, npoint, nhist_max, started, alpha, e_old, gain)
     USE mympi, ONLY: MPI_IBcast, MPI_RBcast

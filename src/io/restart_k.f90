@@ -27,14 +27,27 @@ MODULE restart_k
   PRIVATE
   PUBLIC :: restart_write_wf_k, restart_read_wf_k
   PUBLIC :: restart_write_geo_k, restart_read_geo_k
-  PUBLIC :: k_restart_ortho
+  PUBLIC :: k_restart_ortho, k_restart_expect_cell
 
   INTEGER, PARAMETER :: K_RESTART_MAGIC = 20261122
   INTEGER, PARAMETER :: K_RESTART_UNIT = 511
   INTEGER, PARAMETER :: K_COORD_UNIT = 512
   REAL(dp), PARAMETER :: K_RESTART_TOL = 1.0e-12_dp
 
+  ! Cell optimization: the coefficient file was written in the present cell,
+  ! while the plane waves are first built for the basis cell. The header is then
+  ! compared with the k of the present cell.
+  LOGICAL, SAVE :: expect_on = .FALSE.
+  REAL(dp), SAVE :: b_expect(3, 3) = 0.0_dp
+
 CONTAINS
+
+  ! b: reciprocal vectors, in units of 2*pi/a, of the cell in the file.
+  SUBROUTINE k_restart_expect_cell(b)
+    REAL(dp), INTENT(IN) :: b(3, 3)
+    b_expect = b
+    expect_on = .TRUE.
+  END SUBROUTINE k_restart_expect_cell
 
   !==========================================================================
   ! k_restart_ortho
@@ -382,7 +395,7 @@ CONTAINS
 
   SUBROUTINE k_restart_read(is_geo)
     USE parallel_env, ONLY: cp_ionode, ionode, ncpu
-    USE kpoint_types, ONLY: orb_k, igk, ngk, ngk_l, nkpt, wk, xk
+    USE kpoint_types, ONLY: orb_k, igk, ngk, ngk_l, nkpt, wk, xk, xkf
     USE cell_types, ONLY: mapgp, ngpw_l
     USE electronic_state, ONLY: nstate
     USE ions_types, ONLY: atco, na_max, sp_t
@@ -397,8 +410,11 @@ CONTAINS
     INTEGER :: key_map, key_sign, hits, missing, ng
     INTEGER, ALLOCATABLE :: maps(:), signs(:), ng_file(:)
     REAL(dp), ALLOCATABLE :: xk_file(:, :), wk_file(:)
+    REAL(dp) :: xk_want(3, nkpt)
     COMPLEX(dp), ALLOCATABLE :: coeffs(:)
 
+    xk_want = xk(1:3, 1:nkpt)
+    IF (expect_on) xk_want = MATMUL(b_expect, xkf(1:3, 1:nkpt))
     CALL k_restart_read_names(is_geo, coeff_file, coord_file)
     ok = 1
     message = ''
@@ -455,7 +471,7 @@ CONTAINS
       IF (ok == 1) THEN
         ALLOCATE(xk_file(3, nkpt), wk_file(nkpt), ng_file(nkpt))
         READ(K_RESTART_UNIT, IOSTAT=ios) xk_file
-        IF (ios /= 0 .OR. MAXVAL(ABS(xk_file - xk(1:3, 1:nkpt))) > K_RESTART_TOL) THEN
+        IF (ios /= 0 .OR. MAXVAL(ABS(xk_file - xk_want)) > K_RESTART_TOL) THEN
           ok = 0
           reason = 'xk'
         END IF
