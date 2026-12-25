@@ -11,7 +11,10 @@ MODULE total_energy
   INTEGER(KIND=8),PRIVATE :: nbr_integrals = 0
  
   COMPLEX(dp), ALLOCATABLE, PRIVATE, SAVE :: hfx_scgx(:)
-  LOGICAL,                  PRIVATE, SAVE :: hfx_kernel_ready = .FALSE.
+  LOGICAL,                  SAVE :: hfx_kernel_ready = .FALSE.
+  ! X(G) of E_x = sum_G v(G) X(G), before the cell_volume factor. Filled only
+  ! while want_stress is true. Half sphere: G /= 0 already holds both hemispheres.
+  REAL(dp), ALLOCATABLE, SAVE :: hfx_xgamma(:)
   INTEGER, PARAMETER :: hfx_dist_block_cyclic = 1
   INTEGER, PARAMETER :: hfx_dist_dynamic      = 2
  
@@ -376,6 +379,7 @@ endif
   USE mympi
   USE wfn_initialize
   USE ace_module
+  USE cell_opt_types, ONLY: want_stress
   IMPLICIT NONE
  
   INTEGER :: blk, col_blk, col_offset, col_size, hfx_dist, i, ierr, ispin, &
@@ -511,6 +515,7 @@ endif
            psi_row_pack (max_fft)                          )
  
   dorb_hfx = (0.0_dp, 0.0_dp)
+  IF (want_stress) CALL hfx_x_gamma_zero()
  
   CALL pp_init  (pp,     max_block_size)
   CALL list_init(r_list, max_block_size)
@@ -1607,6 +1612,11 @@ END SUBROUTINE hfxaa_new
   ! In hfx_build_coulomb_kernel, after building:
   END SUBROUTINE hfx_build_coulomb_kernel
 
+  ! Mark the Gamma Coulomb kernel as old. The next exchange evaluation rebuilds it.
+  SUBROUTINE hfx_kernel_reset()
+    hfx_kernel_ready = .FALSE.
+  END SUBROUTINE hfx_kernel_reset
+
   !==========================================================================
   ! hfx_copy_scgx
   !--------------------------------------------------------------------------
@@ -1670,6 +1680,8 @@ END SUBROUTINE hfxaa_new
  
   IF (g0_stat) ehfx_nothresh = ehfx_nothresh &
        - ef * REAL(vpotg(1) * CONJG(psic(map_grid1d_p(1)) + geq0_vpotg))
+
+  CALL hfx_x_add_pair(psic, pf, ef)
  
   END SUBROUTINE hfxaa_ab_get_ehfx
  
@@ -1719,6 +1731,8 @@ END SUBROUTINE hfxaa_new
     ehfx_nothresh_1 = ehfx_nothresh_1 - REAL(vpotg(1,1)*CMPLX( REAL(fp),-AIMAG(fm),kind=dp))
     ehfx_nothresh_2 = ehfx_nothresh_2 - REAL(vpotg(1,2)*CMPLX(AIMAG(fp), REAL(fm), kind=dp))
   ENDIF
+
+  CALL hfx_x_add_pair2(psic, pf1, pf2)
  
   END SUBROUTINE hfxab2_get_ehfx
  
@@ -1921,5 +1935,86 @@ END FUNCTION check_int
   ENDIF
  RETURN
   END SUBROUTINE add_wfn
+
+  ! Zero the Gamma exchange weight X(G) before a stress evaluation.
+  SUBROUTINE hfx_x_gamma_zero()
+    USE cell_types, ONLY: ngrho_l
+    IMPLICIT NONE
+    IF (ALLOCATED(hfx_xgamma)) THEN
+      IF (SIZE(hfx_xgamma) /= ngrho_l) DEALLOCATE(hfx_xgamma)
+    END IF
+    IF (.NOT. ALLOCATED(hfx_xgamma)) ALLOCATE(hfx_xgamma(ngrho_l))
+    hfx_xgamma = 0.0_dp
+  END SUBROUTINE hfx_x_gamma_zero
+
+  ! Add one unpacked pair to X. ef is 1 on the diagonal and 2 otherwise,
+  ! the same factor hfxaa_ab_get_ehfx multiplies into the pair energy.
+  ! The pair density in psic already contains 1/Omega. The energy later
+  ! multiplies by Omega, so X is multiplied by Omega in hfx_x_gamma_take.
+  SUBROUTINE hfx_x_add_pair(psic, pf, ef)
+    USE cell_opt_types, ONLY: want_stress
+    USE cell_types, ONLY: g0_stat, ngrho_l
+    USE fft_maps, ONLY: map_grid1d_p
+    IMPLICIT NONE
+    COMPLEX(dp), INTENT(IN) :: psic(:)
+    REAL(dp), INTENT(IN) :: pf, ef
+    INTEGER :: ig
+    REAL(dp) :: fac, rho2
+    COMPLEX(dp) :: fp
+
+    IF (.NOT. want_stress) RETURN
+    IF (.NOT. ALLOCATED(hfx_xgamma)) CALL hfx_x_gamma_zero()
+    DO ig = 1, ngrho_l
+      fp = psic(map_grid1d_p(ig))
+      rho2 = REAL(fp * CONJG(fp), dp)
+      fac = ef + ef
+      IF (g0_stat .AND. ig == 1) fac = ef
+      hfx_xgamma(ig) = hfx_xgamma(ig) - fac * pf * rho2
+    END DO
+  END SUBROUTINE hfx_x_add_pair
+
+  ! Same weight for the two packed pairs of hfxab2_get_ehfx.
+  ! The unpacking is the one that routine uses for the pair energy.
+  SUBROUTINE hfx_x_add_pair2(psic, pf1, pf2)
+    USE cell_opt_types, ONLY: want_stress
+    USE cell_types, ONLY: g0_stat, ngrho_l
+    USE fft_maps, ONLY: map_grid1d_p, map_grid1d_m
+    IMPLICIT NONE
+    COMPLEX(dp), INTENT(IN) :: psic(:)
+    REAL(dp), INTENT(IN) :: pf1, pf2
+    INTEGER :: ig
+    REAL(dp) :: fac, rho2_1, rho2_2
+    COMPLEX(dp) :: fp, fm, f1, f2
+
+    IF (.NOT. want_stress) RETURN
+    IF (.NOT. ALLOCATED(hfx_xgamma)) CALL hfx_x_gamma_zero()
+    DO ig = 1, ngrho_l
+      fp = psic(map_grid1d_p(ig)) + psic(map_grid1d_m(ig))
+      fm = psic(map_grid1d_p(ig)) - psic(map_grid1d_m(ig))
+      f1 = 0.5_dp * CMPLX(REAL(fp), AIMAG(fm), kind=dp)
+      f2 = 0.5_dp * CMPLX(AIMAG(fp), -REAL(fm), kind=dp)
+      rho2_1 = REAL(f1 * CONJG(f1), dp)
+      rho2_2 = REAL(f2 * CONJG(f2), dp)
+      ! hfxab2 counts both (i,j) and (j,i): factor 4 on G /= 0 and 2 on G = 0.
+      fac = 4.0_dp
+      IF (g0_stat .AND. ig == 1) fac = 2.0_dp
+      hfx_xgamma(ig) = hfx_xgamma(ig) - fac * (pf1 * rho2_1 + pf2 * rho2_2)
+    END DO
+  END SUBROUTINE hfx_x_add_pair2
+
+  ! Reduced X(G), multiplied by Omega. Pairs are split across CP groups,
+  ! so the pair sum runs on cp_inter_grp. The G list stays local.
+  SUBROUTINE hfx_x_gamma_take(xout)
+    USE cell_types, ONLY: cell_volume, ngrho_l
+    USE mympi, ONLY: MPI_GlobSumR2On
+    USE parallel_env, ONLY: cp_inter_grp, n_cp_grps
+    IMPLICIT NONE
+    REAL(dp), INTENT(OUT) :: xout(ngrho_l)
+
+    IF (.NOT. ALLOCATED(hfx_xgamma)) CALL hfx_x_gamma_zero()
+    xout = hfx_xgamma
+    IF (n_cp_grps > 1) CALL MPI_GlobSumR2On(xout, ngrho_l, cp_inter_grp)
+    xout = xout * cell_volume
+  END SUBROUTINE hfx_x_gamma_take
  
 END MODULE total_energy

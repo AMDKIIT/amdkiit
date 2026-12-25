@@ -95,6 +95,8 @@ MODULE timers
     ENUMERATOR :: TM_BANDS                ! TASK: BANDS
     ENUMERATOR :: TM_BANDS_DIAG           ! band diagonalization (all k points)
     ENUMERATOR :: TM_BANDS_DOS            ! DOS / PDOS
+    ENUMERATOR :: TM_STRESS               ! analytic stress
+    ENUMERATOR :: TM_CELL_UPDATE          ! cell_apply / basis rebuild
     ENUMERATOR :: TM_FINAL                ! output after the run
     ! --- Gamma electronic step (minimizer, Davidson SCF, MD) ---
     ENUMERATOR :: TM_EVAL_DENSITY
@@ -257,6 +259,8 @@ CONTAINS
     CALL tm_register(TM_BANDS,         'bands_run',                   1)
     CALL tm_register(TM_BANDS_DIAG,    'bands_diagonalization',       1)
     CALL tm_register(TM_BANDS_DOS,     'dos_pdos',                    1)
+    CALL tm_register(TM_STRESS,        'stress',                      1)
+    CALL tm_register(TM_CELL_UPDATE,   'cell_update',                 1)
     CALL tm_register(TM_FINAL,         'finalize',                    1)
 
     ! Electronic step kernels (minimizer, Davidson SCF and MD).

@@ -125,6 +125,7 @@ endif
   USE kinds, ONLY: dp
   USE max_parameter_pp, ONLY: nspln
   USE cell_types, ONLY: cell_volume, Gcutoff, gvec, hg, ngpw_l, ngrho_l
+  USE cell_opt_types, ONLY: radial_g_margin
   USE ions_types, ONLY: ngh, nghcom, nghmax, nghtol, sp_t, tkb, beta_g, wns
 
   IMPLICIT NONE
@@ -136,12 +137,19 @@ endif
   REAL(KIND=dp), DIMENSION(:,:,:),   POINTER ::ylmb
   REAL(KIND=dp), DIMENSION(:),   POINTER ::m_wns
   REAL(KIND=DP),DIMENSION(:),POINTER::  ggng
+  REAL(KIND=dp), ALLOCATABLE :: hclip(:)
   IF(.NOT.ASSOCIATED(beta_g))ALLOCATE(beta_g(ngpw_l,nghmax,sp_t))
-  ALLOCATE(m_wns(ngpw_l),ggng(nspln))
+  ALLOCATE(m_wns(ngpw_l),ggng(nspln),hclip(ngpw_l))
   m_wns=0.0d0
   DO il=1,nspln
-            ggng(il)=(il-1)*(Gcutoff%pw)/DBLE(nspln-1)
+            ggng(il)=(il-1)*(Gcutoff%pw*radial_g_margin)/DBLE(nspln-1)
   enddo
+  ! The k-point G list reaches Gcut_list, past this table. Those rows stay
+  ! zero, as they did when spline_inter stopped at the first value past the end.
+  DO ig=1,ngpw_l
+    hclip(ig)=hg(ig)
+    IF (hclip(ig) > ggng(nspln)+1.0d-8) hclip(ig)=ggng(nspln)
+  END DO
 
   lpmax=0
   DO is=1,sp_t
@@ -169,7 +177,10 @@ endif
       ENDIF
       
       xx=dasum(nspln,wns(1,iv,is),1)
-      CALL spline_inter(nspln,ggng,wns(1,iv,is),hg(1),m_wns(1),ngpw_l)
+      CALL spline_inter(nspln,ggng,wns(1,iv,is),hclip(1),m_wns(1),ngpw_l)
+      DO ig=1,ngpw_l
+        IF (hg(ig) > ggng(nspln)+1.0d-8) m_wns(ig)=0.0d0
+      END DO
       IF(xx.gt.1.d-12) THEN
         DO ig=1,ngpw_l
           beta_g(ig,iv,is)=ylmb(ig,lp,1)*vol*m_wns(ig)
@@ -177,7 +188,7 @@ endif
       ENDIF
     ENDDO
   ENDDO
-  DEALLOCATE(m_wns,ggng,ylmb)
+  DEALLOCATE(m_wns,ggng,ylmb,hclip)
   END SUBROUTINE nlpro
 
   SUBROUTINE fnl(C0,nstat)
@@ -263,6 +274,7 @@ endif
   USE kinds, ONLY: dp
   USE max_parameter_pp, ONLY: nspln, splnmax
   USE cell_types, ONLY: a_lattice, Gcutoff
+  USE cell_opt_types, ONLY: radial_g_margin
   USE ions_types, ONLY: LFVAL, meshw, rr, rw, upf_gnl, upf_ibeta, upf_ngh, upf_nghtol, wns
   USE interpolgrid
   USE constants
@@ -289,7 +301,7 @@ wtemp = 0.0D0
 
 
       DO il=1,nspln
-        ggng(il)=(il-1)*(Gcutoff%pw)/DBLE(nspln-1)
+        ggng(il)=(il-1)*(Gcutoff%pw*radial_g_margin)/DBLE(nspln-1)
      ENDDO
 
     ! Channels run over (l, m, k). upf_gnl is PP_BETA, indexed by projector
@@ -320,6 +332,7 @@ wtemp = 0.0D0
   USE kinds, ONLY: dp
   USE max_parameter_pp, ONLY: nspln
   USE cell_types, ONLY: cell_volume, Gcutoff, gvec, hg, ngpw_l, ngrho_l
+  USE cell_opt_types, ONLY: radial_g_margin
   USE ions_types, ONLY: LPVAL, sp_t, beta_g, upf_ngh, upf_nghmax, wns
 
   IMPLICIT NONE
@@ -331,12 +344,17 @@ wtemp = 0.0D0
  REAL(KIND=dp), DIMENSION(:,:,:),   POINTER ::ylmb
    REAL(KIND=dp), DIMENSION(:),   POINTER ::m_wns
   REAL(KIND=DP),DIMENSION(:),POINTER::  ggng
-  ALLOCATE(m_wns(ngpw_l),ggng(nspln))
+  REAL(KIND=dp), ALLOCATABLE :: hclip(:)
+  ALLOCATE(m_wns(ngpw_l),ggng(nspln),hclip(ngpw_l))
    m_wns=0.0d0
   
       DO il=1,nspln
-        ggng(il)=(il-1)*(Gcutoff%pw)/DBLE(nspln-1)
+        ggng(il)=(il-1)*(Gcutoff%pw*radial_g_margin)/DBLE(nspln-1)
      ENDDO
+  DO ig=1,ngpw_l
+    hclip(ig)=hg(ig)
+    IF (hclip(ig) > ggng(nspln)+1.0d-8) hclip(ig)=ggng(nspln)
+  END DO
 
   IF(.NOT.ASSOCIATED(beta_g))ALLOCATE(beta_g(ngpw_l,upf_nghmax,sp_t))
   !CALL initzero(ylmb,ngrho_l)
@@ -363,7 +381,10 @@ wtemp = 0.0D0
     DO iv=1,upf_ngh(is)
       LP=LPVAL(IV,IS)
       xx=dasum(nspln,wns(1,iv,is),1)
-      CALL spline_inter(nspln,ggng,wns(1,iv,is),hg(1),m_wns(1),ngpw_l)
+      CALL spline_inter(nspln,ggng,wns(1,iv,is),hclip(1),m_wns(1),ngpw_l)
+      DO ig=1,ngpw_l
+        IF (hg(ig) > ggng(nspln)+1.0d-8) m_wns(ig)=0.0d0
+      END DO
       IF(xx.gt.1.d-12) THEN
         DO ig=1,ngpw_l
           beta_g(ig,iv,is)=ylmb(ig,lp,1)*vol*m_wns(ig)
@@ -379,7 +400,7 @@ wtemp = 0.0D0
       !ENDIF
     ENDDO
   ENDDO
-  DEALLOCATE(ggng,m_wns,ylmb)
+  DEALLOCATE(ggng,m_wns,ylmb,hclip)
   END SUBROUTINE upf_nlpro
 
   SUBROUTINE upf_fnl(C0,nstat)
@@ -471,8 +492,9 @@ wtemp = 0.0D0
   USE max_parameter_pp
   ! Phase 4: pull symbols from domain modules (was system_data_types facade).
   USE kinds, ONLY: dp
-  USE max_parameter_pp, ONLY: nspln, splnmax
+  USE max_parameter_pp, ONLY: nspln, splnmax, spmax
   USE cell_types, ONLY: a_lattice, Gcutoff
+  USE cell_opt_types, ONLY: radial_g_margin
   USE ions_types, ONLY: gnl, l_local, lmax, meshv, meshw, ngh, nghtol, rps, rr, rw, skip, tkb, vr, wns, wsg
   USE interpolgrid
   USE constants
@@ -486,6 +508,7 @@ wtemp = 0.0D0
   REAL(KIND=DP)::    jl(meshw(is))!,wns(nspln,2,1,sp_t)
   REAL(KIND=DP)::   xg,tmp,xgr
   REAL(KIND=DP)::   wfint(meshw(is)),fnt(splnmax),loggrid
+  LOGICAL, SAVE :: radial_ready(spmax) = .FALSE.
   !ALLOCATE(wns(nspln,1,1,2))
 fnt = 0.0d0
 wfint = 0.0d0
@@ -495,6 +518,10 @@ wc = 0.0d0
 wfc = 0.0d0
 wtemp = 0.0d0
 
+  ! rps is interpolated onto rw in place, and gnl/wsg are radial. Rebuild
+  ! those only once. The G-space table wns is rebuilt whenever the cutoff
+  ! margin changes.
+  IF (.NOT. radial_ready(is)) THEN
   DO il=1,1!lread
     CALL intrp_grid(rr(1,is),meshw(is),rw(1,is),meshw(is),rps(1,is,il),splnmax)!,wc,wfc,wtemp)
   ENDDO
@@ -531,8 +558,10 @@ wtemp = 0.0d0
       ENDIF
     ENDDO
   ENDIF
+  radial_ready(is) = .TRUE.
+  END IF
   DO il=1,nspln
-            ggng(il)=(il-1)*(Gcutoff%pw)/DBLE(nspln-1)
+            ggng(il)=(il-1)*(Gcutoff%pw*radial_g_margin)/DBLE(nspln-1)
   enddo
  IF(tkb(is)) THEN
     loggrid=(log(rr(meshw(is),is)/rr(1,is))/DBLE(meshw(is)-1))

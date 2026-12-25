@@ -23,6 +23,11 @@ MODULE exp_igr
   INTEGER nr1s,nr2s,nr3s,iat
   REAL(kind=dp) b1(3),b2(3),b3(3)
 
+  IF (ASSOCIATED(eigr)) DEALLOCATE(eigr)
+  IF (ASSOCIATED(eigr_pw)) DEALLOCATE(eigr_pw)
+  IF (ASSOCIATED(eigrxrhos)) DEALLOCATE(eigrxrhos)
+  IF (ASSOCIATED(eigrxvps)) DEALLOCATE(eigrxvps)
+  IF (ASSOCIATED(iatpt)) DEALLOCATE(iatpt)
   ALLOCATE(eigr(ngrho_l,atom_t),eigrxrhos(ngrho_l),eigrxvps(ngrho_l),eigr_pw(ngpw_l,atom_t))
 
   nr1s=nrgrids(1)
@@ -154,6 +159,7 @@ END SUBROUTINE exp_igrxfactor
   USE kinds, ONLY: dp
   USE max_parameter_pp, ONLY: nspln, splnmax
   USE cell_types, ONLY: cell_volume, g0_stat, Gcutoff, hg, ngrho_l, twopibya, twopibya2
+  USE cell_opt_types, ONLY: radial_g_margin
   USE ions_types, ONLY: meshv, raggio, rhos, rr, rw, sp_t, vps, vr, zv
   USE interpolgrid
   USE constants
@@ -163,18 +169,20 @@ END SUBROUTINE exp_igrxfactor
 
   INTEGER   is,ir,il,ierr,ig,i,isa
   REAL(kind=dp)    fint(splnmax), dfint(splnmax)
-  REAL(kind=dp)    xg,xrg,flx
+  REAL(kind=dp)    xg,xrg,flx, gtab
   REAL(KIND=dp),   DIMENSION(:,:),       POINTER ::voo
   REAL(KIND=dp),   DIMENSION(:),       POINTER ::vo
   REAL(KIND=dp),   DIMENSION(:),       POINTER :: ggnh
 
+  IF (ASSOCIATED(vps)) DEALLOCATE(vps)
+  IF (ASSOCIATED(rhos)) DEALLOCATE(rhos)
   ALLOCATE(VPS(sp_t,NGRHO_L),rhos(sp_t,NGRHO_L))
   ALLOCATE(voo(1:nspln,1:sp_t))
   ALLOCATE(vo(ngrho_l),ggnh(nspln))
 
-
+  gtab = Gcutoff%rho * radial_g_margin
   DO il=1,nspln
-      ggnh(il)=(il-1)*(Gcutoff%rho/DBLE(nspln-1))  !point grid from 0 to gcut
+      ggnh(il)=(il-1)*(gtab/DBLE(nspln-1))  !point grid from 0 to the table end
   ENDDO
 
   DO is=1,sp_t
@@ -209,11 +217,6 @@ END SUBROUTINE exp_igrxfactor
     DO ig=1,ngrho_l
       vps(is,ig)=(1.d0/cell_volume)*vo(ig)
     ENDDO
-
-   ! CALL spline_inter(nspln,ggnh,voo(1,is),hg(1),voo(1,2,is),ngrho_l)
-   ! DO ig=1,ngrho_l
-   !   vps(is,ig)=(1.d0/cell_volume)*voo(int(hg(ig)+1),2,is)
-   ! ENDDO
   ENDDO
 
 
@@ -223,6 +226,7 @@ END SUBROUTINE exp_igrxfactor
     ENDDO
    if(g0_stat) rhos(is,1)=-zv(is)*(1.d0/cell_volume)
   ENDDO
+  DEALLOCATE(voo, vo, ggnh)
   RETURN
   END SUBROUTINE form_factor_upf
 
@@ -232,6 +236,7 @@ END SUBROUTINE exp_igrxfactor
   USE kinds, ONLY: dp
   USE max_parameter_pp, ONLY: nspln, splnmax
   USE cell_types, ONLY: cell_volume, g0_stat, Gcutoff, hg, ngrho_l, twopibya, twopibya2
+  USE cell_opt_types, ONLY: radial_g_margin
   USE ions_types, ONLY: l_local, lmax, meshv, raggio, rhos, rr, rw, sp_t, vps, vr, zv
   USE interpolgrid                                                                               
   USE constants                                                                             
@@ -240,28 +245,37 @@ END SUBROUTINE exp_igrxfactor
   IMPLICIT NONE
   INTEGER   is,ir,il,ierr,ig,i,isa
   REAL(kind=dp)    fint(splnmax), dfint(splnmax)
-  REAL(kind=dp)    check,xg,xrg,flx
+  REAL(kind=dp)    check,xg,xrg,flx, gtab
   REAL(KIND=dp),   DIMENSION(:,:),       POINTER ::voo
   REAL(KIND=dp),   DIMENSION(:),       POINTER ::vo
   REAL(KIND=dp),   DIMENSION(:),       POINTER :: ggnh
   LOGICAL  :: zer
+  LOGICAL, SAVE :: radial_ready = .FALSE.
 
+  IF (ASSOCIATED(vps)) DEALLOCATE(vps)
+  IF (ASSOCIATED(rhos)) DEALLOCATE(rhos)
   ALLOCATE(VPS(sp_t,NGRHO_L),rhos(sp_t,NGRHO_L))
   ALLOCATE(voo(1:nspln,1:sp_t))
   ALLOCATE(vo(ngrho_l),ggnh(nspln))
+  gtab = Gcutoff%rho * radial_g_margin
+
+  ! The logarithmic mesh and the interpolation of vr onto it are done once.
+  ! vr is overwritten in place, so a second call must not treat it as rr data.
+  IF (.NOT. radial_ready) THEN
+    DO is=1,sp_t
+      rw(1,is)=rr(1,is)
+      DO ir=2,meshv(is)
+        rw(ir,is)=rw((ir-1),is)*EXP(LOG(rr(meshv(is),is)/rr(1,is))/DBLE(meshv(is)-1))
+      ENDDO
+      DO il=1,lmax(is)
+        CALL intrp_grid(rr(1,is),meshv(is),rw(1,is),meshv(is),vr(1,is,il),splnmax)
+      ENDDO
+    END DO
+    radial_ready = .TRUE.
+  END IF
 
   DO is=1,sp_t
   fint=0.0D0
-  !construct logarithmic grid from rr(1) to rr(mesh) with mesh points in rw(1:mesh).
-  rw(1,is)=rr(1,is)
-    DO ir=2,meshv(is)
-      rw(ir,is)=rw((ir-1),is)*EXP(LOG(rr(meshv(is),is)/rr(1,is))/DBLE(meshv(is)-1))
-    ENDDO
-
-    DO il=1,lmax(is)
-      CALL intrp_grid(rr(1,is),meshv(is),rw(1,is),meshv(is),vr(1,is,il),splnmax)
-    ENDDO
-    
     DO ir=1,meshv(is)
       fint(ir)=(rw(ir,is)*rw(ir,is)*rw(ir,is)*vr(ir,is,l_local(is))+&
       &zv(is)*derf(rw(ir,is)/raggio)*rw(ir,is)*rw(ir,is))
@@ -277,7 +291,7 @@ END SUBROUTINE exp_igrxfactor
     
     voo=0.0D0
     DO il=1,nspln
-      ggnh(il)=(il-1)*(Gcutoff%rho)/DBLE(nspln-1)
+      ggnh(il)=(il-1)*gtab/DBLE(nspln-1)
       xg=sqrt(ggnh(il))*twopibya
 
 
@@ -308,5 +322,89 @@ END SUBROUTINE exp_igrxfactor
   DEALLOCATE(VOO,vo,ggnh)
   RETURN
   END SUBROUTINE form_factor
+
+  ! d vps(is,ig) / d hg(ig). vps already contains 1/Omega.
+  ! The radial table is the same one form_factor / form_factor_upf interpolates.
+  SUBROUTINE local_vloc_deriv(dvps)
+    USE max_parameter_pp, ONLY: nspln, splnmax
+    USE kinds, ONLY: dp
+    USE cell_types, ONLY: cell_volume, Gcutoff, hg, ngrho_l, twopibya
+    USE cell_opt_types, ONLY: radial_g_margin
+    USE ions_types, ONLY: l_local, l_upf, lmax, meshv, raggio, rr, rw, sp_t, vr, zv
+    USE interpolgrid
+    USE constants
+    USE math
+    REAL(KIND=dp), INTENT(OUT) :: dvps(sp_t, ngrho_l)
+    INTEGER :: is, ir, il, ig
+    REAL(KIND=dp) :: fint(splnmax), dfint(splnmax)
+    REAL(KIND=dp) :: check, xg, xrg, flx, gtab
+    REAL(KIND=dp), ALLOCATABLE :: voo(:), vo(:), dvo(:), ggnh(:)
+    LOGICAL :: zer
+
+    ALLOCATE(voo(nspln), vo(ngrho_l), dvo(ngrho_l), ggnh(nspln))
+    gtab = Gcutoff%rho * radial_g_margin
+    DO il = 1, nspln
+      ggnh(il) = (il - 1) * gtab / DBLE(nspln - 1)
+    END DO
+
+    DO is = 1, sp_t
+      fint = 0.0_dp
+      IF (l_upf) THEN
+        DO ir = 1, meshv(is)
+          fint(ir) = rr(ir, is) * rr(ir, is) * vr(ir, is, 1) + zv(is) * derf(rr(ir, is) / raggio) * rr(ir, is)
+        END DO
+      ELSE
+        DO ir = 1, meshv(is)
+          fint(ir) = rw(ir, is)**3 * vr(ir, is, l_local(is)) + &
+               zv(is) * derf(rw(ir, is) / raggio) * rw(ir, is)**2
+          zer = DABS(rw(ir, is)) < 1.0d-8
+          IF (.NOT. zer) THEN
+            check = vr(ir, is, l_local(is)) + zv(is) * derf(rw(ir, is) / raggio) / rw(ir, is)
+          ELSE
+            check = vr(ir, is, l_local(is)) + 2.0d0 * zv(is) / (DSQRT(pi) * raggio)
+          END IF
+          IF (DABS(check) < 1.0d-8) fint(ir) = 0.0d0
+        END DO
+      END IF
+      voo = 0.0_dp
+      DO il = 1, nspln
+        xg = SQRT(ggnh(il)) * twopibya
+        IF (xg > 1.0d-6) THEN
+          DO ir = 1, meshv(is)
+            IF (l_upf) THEN
+              xrg = rr(ir, is) * xg
+              IF (xrg > 1.0d-12) THEN
+                dfint(ir) = fint(ir) * SIN(xrg) / xrg * rw(ir, is)
+              ELSE
+                dfint(ir) = fint(ir) * rw(ir, is)
+              END IF
+            ELSE
+              xrg = rw(ir, is) * xg
+              dfint(ir) = fint(ir) * SIN(xrg) / xrg
+            END IF
+          END DO
+        ELSE
+          IF (l_upf) THEN
+            DO ir = 1, meshv(is)
+              dfint(ir) = fint(ir) * rw(ir, is)
+            END DO
+          ELSE
+            CALL dcopy(meshv(is), fint(1), 1, dfint(1), 1)
+          END IF
+        END IF
+        CALL simpsn(meshv(is), dfint(1), flx)
+        IF (l_upf) THEN
+          voo(il) = fourpi * flx
+        ELSE
+          voo(il) = (LOG(rr(meshv(is), is) / rr(1, is)) / DBLE(meshv(is) - 1)) * fourpi * flx
+        END IF
+      END DO
+      CALL spline_inter_d(nspln, ggnh, voo, hg(1), vo, dvo, ngrho_l)
+      DO ig = 1, ngrho_l
+        dvps(is, ig) = dvo(ig) / cell_volume
+      END DO
+    END DO
+    DEALLOCATE(voo, vo, dvo, ggnh)
+  END SUBROUTINE local_vloc_deriv
 
 END MODULE exp_igr

@@ -140,6 +140,14 @@ MODULE restart_write_mod
 
   END SUBROUTINE restart_gather_mapgp
 
+  ! The plane-wave set changed. The next gather must rebuild mapgp_all.
+  SUBROUTINE restart_mapgp_reset()
+    USE cell_types, ONLY: mapgp_all
+    IMPLICIT NONE
+    mapgp_gathered_flag = .FALSE.
+    IF (ALLOCATED(mapgp_all)) DEALLOCATE(mapgp_all)
+  END SUBROUTINE restart_mapgp_reset
+
   SUBROUTINE restart_read_wfopt_coeff        ! NEW
   USE kinds
   ! Phase 4: pull symbols from domain modules (was system_data_types facade).

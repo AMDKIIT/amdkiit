@@ -103,7 +103,7 @@ subroutine wfn_opt(geo_step)
   USE parallel_env, ONLY: debug, icpu, IONODE, n_cp_grps, cp_inter_grp, global_icpu, cp_grp_id, &
        cp_me, ncpu
   USE run_control, ONLY: wf_opt, gopt, tfor, TASK_OPTION, write_restart, restart_freq, &
-       CONVWF, print_density, davidson_fixed_pot_test
+       CONVWF, print_density, davidson_fixed_pot_test, task_needs_forces
   USE cell_types, ONLY: ngpw_l, mapgp, ngpw
   USE electronic_state, ONLY: dorb, NSTATE, orb, occ, use_ace, status_ace, switch_ace, gmax, &
        etotal, dir_prev, open_shell, ace_refresh_every
@@ -199,8 +199,7 @@ subroutine wfn_opt(geo_step)
   ! CHK_TFOR asks for forces only close to convergence. The last step always
   ! computes them, or an SCF that ends at MAX_STEPS would leave them at zero
   ! (or, in MD, at those of the previous step).
-  IF (I == wf_opt%max_step .AND. (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .OR. &
-       TASK_OPTION == 'MOLECULAR_DYNAMICS')) tfor = .TRUE.
+  IF (I == wf_opt%max_step .AND. task_needs_forces()) tfor = .TRUE.
   if(tfor) then
   CALL E_SR
   CALL local_pp_forces!(force)

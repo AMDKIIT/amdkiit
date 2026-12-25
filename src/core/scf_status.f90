@@ -15,7 +15,7 @@ CONTAINS
   !            nstep     - number of SCF steps done.
   SUBROUTINE scf_report(converged, nstep)
     USE parallel_env, ONLY: ionode
-    USE run_control, ONLY: dav, scf_converged, TASK_OPTION
+    USE run_control, ONLY: dav, scf_converged, TASK_OPTION, task_needs_forces
     LOGICAL, INTENT(IN) :: converged
     INTEGER, INTENT(IN) :: nstep
 
@@ -23,7 +23,7 @@ CONTAINS
     IF (converged .OR. .NOT. ionode) RETURN
     WRITE(6, '(A,I0,A)') ' WARNING: SCF NOT CONVERGED after ', nstep, &
          ' steps. Increase '//TRIM(MERGE('SCF_MAX  ', 'MAX_STEPS', dav%solver == 'davidson'))//'.'
-    IF (TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .OR. TASK_OPTION == 'MOLECULAR_DYNAMICS') &
+    IF (task_needs_forces()) &
          WRITE(6, '(A)') '          The forces of this step are not accurate.'
   END SUBROUTINE scf_report
 

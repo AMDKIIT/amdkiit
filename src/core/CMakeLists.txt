@@ -7,6 +7,7 @@ target_sources(amdkiit PRIVATE
   run_control.f90
   scf_status.f90
   cell_types.f90
+  cell_opt_types.f90
   kpoint_types.f90
   fft_maps.f90
   electronic_state.f90

@@ -59,7 +59,7 @@ CONTAINS
     USE kpoints, ONLY: k_pool_owns
     USE parallel_env, ONLY: ionode, n_cp_grps
     USE run_control, ONLY: CONVWF, gopt, restart_freq, &
-         TASK_OPTION, tfor, wf_opt, write_restart
+         TASK_OPTION, tfor, wf_opt, write_restart, task_needs_forces
     USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop
     USE scf_status, ONLY: scf_report
     USE total_energy, ONLY: e_sr
@@ -223,8 +223,8 @@ CONTAINS
       FLUSH(6)
     END IF
 
-    IF ((TASK_OPTION == 'GEOMETRY_OPTIMIZATION' .AND. .NOT. maxruntime_stop) .OR. &
-         TASK_OPTION == 'MOLECULAR_DYNAMICS') THEN
+    IF (task_needs_forces() .AND. (TASK_OPTION == 'MOLECULAR_DYNAMICS' .OR. &
+         .NOT. maxruntime_stop)) THEN
       CALL eval_density_k
       CALL rhor2g
       CALL eval_pot

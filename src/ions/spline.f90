@@ -82,13 +82,26 @@ SUBROUTINE spline_interpolate(n,xp,yp,h,v,u,sdd,ig,x,y)
   REAL(kind=dp), POINTER :: xp(:),yp(:),h(:),v(:),u(:),sdd(:)
   REAL(kind=dp) :: x, y
 
-  !if(ig==n)ig=ig-1
-
   y=sdd(ig+1)/6.d0/h(ig)*(x-xp(ig))**3 + &
     sdd(ig)/  6.d0/h(ig)*(xp(ig+1)-x)**3 + &
     (yp(ig+1)/h(ig) - sdd(ig+1)/6.d0*h(ig) )*(x-xp(ig)) + &
     (yp(ig)/h(ig) - h(ig)/6.d0*sdd(ig))*(xp(ig+1)-x)
 END SUBROUTINE spline_interpolate
+
+! Derivative of the cubic spline with respect to the abscissa x.
+SUBROUTINE spline_interpolate_d(n,xp,yp,h,v,u,sdd,ig,x,y,dy)
+  USE kinds
+  IMPLICIT NONE
+  INTEGER :: n, ig
+  REAL(kind=dp), POINTER :: xp(:),yp(:),h(:),v(:),u(:),sdd(:)
+  REAL(kind=dp) :: x, y, dy
+
+  CALL spline_interpolate(n,xp,yp,h,v,u,sdd,ig,x,y)
+  dy = sdd(ig+1)/(2.d0*h(ig))*(x-xp(ig))**2 - &
+       sdd(ig)/(2.d0*h(ig))*(xp(ig+1)-x)**2 + &
+       (yp(ig+1)/h(ig) - sdd(ig+1)/6.d0*h(ig)) - &
+       (yp(ig)/h(ig) - h(ig)/6.d0*sdd(ig))
+END SUBROUTINE spline_interpolate_d
 
 SUBROUTINE spline_hunt(n,x,xp,ig)
   USE kinds
@@ -98,12 +111,13 @@ SUBROUTINE spline_hunt(n,x,xp,ig)
   REAL(kind=dp) :: x
   INTEGER :: i
 
-  REAL(kind=dp) :: dist
-!         S1          S2         S3
-!     t1        t2          t3        t4
-!     t0        t1          t2        t3
-!    *1*        *2*        *3*       *4*  
+  ! Interval ig with xp(ig) <= x <= xp(ig+1). The last node uses the last
+  ! interval. A value outside [xp(1), xp(n)] is reported by the caller.
   ig=1
+  IF (x >= xp(n)) THEN
+    ig = n-1
+    RETURN
+  END IF
   outer:DO i=2,n
      IF(x<xp(i))THEN
        ig=i-1
@@ -114,6 +128,3 @@ SUBROUTINE spline_hunt(n,x,xp,ig)
 END SUBROUTINE spline_hunt
 
 END MODULE spline
-
-
-

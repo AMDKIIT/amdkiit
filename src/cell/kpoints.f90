@@ -21,7 +21,7 @@ MODULE kpoints
   PRIVATE
   PUBLIC :: kpt_setup, kpt_apply_list_cutoff, kpt_restore_cutoff
   PUBLIC :: kpt_build_basis, kpt_check_basis, kpt_report, kpt_fold_one, kpt_cart_to_crystal
-  PUBLIC :: k_pool_owns
+  PUBLIC :: k_pool_owns, kpt_refresh_cell
 
   ! Physical wavefunction cutoff, (2*pi/a)**2. Kept here so the basis test
   ! still uses Gcut after Gcutoff%pw has been restored.
@@ -258,6 +258,44 @@ CONTAINS
     END IF
     CALL k_qmesh_setup(b_cell)
   END SUBROUTINE kpt_setup
+
+  ! After the cell moved, Cartesian k and the G-list cutoff follow the new
+  ! reciprocal vectors. Crystal coordinates stay. Call before rebuilding G.
+  SUBROUTINE kpt_refresh_cell(b_new, gcut_rho)
+    USE cell_types, ONLY: Gcutoff
+    REAL(dp), INTENT(IN) :: b_new(3, 3), gcut_rho
+    INTEGER :: ik
+    REAL(dp) :: knorm
+
+    IF (.NOT. kpoints_present) RETURN
+    kmax = 0.0_dp
+    DO ik = 1, nkpt
+      xk(:, ik) = MATMUL(b_new, xkf(:, ik))
+      knorm = SQRT(DOT_PRODUCT(xk(:, ik), xk(:, ik)))
+      IF (knorm > kmax) kmax = knorm
+    END DO
+    IF (ALLOCATED(xk_full)) THEN
+      ! xk_full holds the mesh before time-reversal reduction. Its crystal
+      ! coordinates are recovered from the Cartesian vectors only through the
+      ! caller, which updates xk_full in cell_apply. Recompute kmax from it.
+      DO ik = 1, nk_full
+        knorm = SQRT(DOT_PRODUCT(xk_full(:, ik), xk_full(:, ik)))
+        IF (knorm > kmax) kmax = knorm
+      END DO
+    END IF
+    IF (kmax == 0.0_dp) THEN
+      gcut_list = gcut_pw
+    ELSE
+      gcut_list = (SQRT(gcut_pw) + kmax)**2
+    END IF
+    IF (gcut_list > gcut_rho) THEN
+      WRITE(6, '(A)') 'KPOINTS: after the cell change, Gcut_list exceeds the density cutoff'
+      WRITE(6, '(A,4ES16.8)') '  kmax, Gcut, Gcut_list, Gcutoff%rho = ', &
+           kmax, gcut_pw, gcut_list, Gcutoff%rho
+      STOP
+    END IF
+    CALL k_qmesh_setup(b_new)
+  END SUBROUTINE kpt_refresh_cell
 
   !==========================================================================
   ! kpt_reduce_time_reversal

@@ -22,7 +22,8 @@ MODULE yamlread
     input_filename, md, mts_timestep_factor, PATHOFINPUT, print_density, read_restart, restart_freq, &
     restart_freq_sc, restart_maxruntime, restart_nfiles, restart_read_slot, task_option, units, &
     total_charge, use_mts, wf_opt, write_restart, wfn_extrapolation, kolafa_k, kolafa_on, &
-    bands, write_density, timing_level, timing_file
+    bands, write_density, timing_level, timing_file, stress_output
+  USE cell_opt_types, ONLY: cell_opt
   USE cell_types, ONLY: a_theta, cell_unit, cutoff, primitive_vec, symmetry_str, &
     use_user_mesh, user_mesh
   USE kpoint_types, ONLY: fold_to_bz, kpoints_present, kpt_from_list, kpt_mesh, &
@@ -73,9 +74,10 @@ MODULE yamlread
        task_option = root%get_string('TASK',error=io_err)                          !TASK
        IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
        IF (task_option.NE.'GEOMETRY_OPTIMIZATION' .AND. task_option.NE.'WAVEFUNCTION_OPTIMIZATION' &
-        .AND. task_option.NE.'MOLECULAR_DYNAMICS' .AND. task_option.NE.'BANDS')THEN
+        .AND. task_option.NE.'MOLECULAR_DYNAMICS' .AND. task_option.NE.'BANDS' &
+        .AND. task_option.NE.'CELL_OPTIMIZATION')THEN
               IF(IONODE)write(6,*)"Invalid TASK !! Choose 'GEOMETRY_OPTIMIZATION' or 'WAVEFUNCTION_OPTIMIZATION' &
-	      or 'MOLECULAR_DYNAMICS' or 'BANDS'" 
+	      or 'MOLECULAR_DYNAMICS' or 'BANDS' or 'CELL_OPTIMIZATION'" 
        !IF (task_option.NE.'GEOMETRY_OPTIMIZATION' .AND. task_option.NE.'WAVEFUNCTION_OPTIMIZATION')THEN
        !IF(IONODE)write(6,*)"Invalid TASK !! Choose 'GEOMETRY_OPTIMIZATION' or 'WAVEFUNCTION_OPTIMIZATION'" 
               STOP
@@ -204,6 +206,7 @@ MODULE yamlread
          geo_opt%max_step=100
          geo_opt%g_cutoff=0.0001d0
          ENDIF
+         IF (TASK_option == "CELL_OPTIMIZATION") CALL read_cell_opt(dict, .FALSE.)
        ELSE
          dict1 => dict%get_dictionary('WAVEFUNCTION',required=.TRUE.,error=io_err)    
          IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
@@ -274,6 +277,7 @@ MODULE yamlread
          geo_opt%g_cutoff = (dict1%get_real("GRAD_CUTOFF",0.001d0,error = io_err))
          IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
          ENDIF
+         IF (TASK_option == "CELL_OPTIMIZATION") CALL read_cell_opt(dict, .TRUE.)
        ENDIF
 
        symmetry_str = root%get_string('SYMMETRY',"CUBIC",error=io_err)                     !SYMMETRY
@@ -425,6 +429,8 @@ MODULE yamlread
 
             write_density = dict%get_logical("WRITE_DENSITY", .FALSE., error=io_err)
             IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
+            stress_output = dict%get_logical("STRESS", .FALSE., error=io_err)
+            IF (associated(io_err)) CALL CHECK_ERROR(trim(io_err%message))
             IF (write_density .AND. task_option /= 'WAVEFUNCTION_OPTIMIZATION') THEN
               IF (ionode) WRITE(6, '(A)') 'OUTPUT: WRITE_DENSITY needs TASK: WAVEFUNCTION_OPTIMIZATION'
               STOP 1
@@ -535,7 +541,8 @@ MODULE yamlread
 
      
         IF (write_restart) THEN
-          IF (TASK_OPTION.EQ.'GEOMETRY_OPTIMIZATION') THEN
+          IF (TASK_OPTION.EQ.'GEOMETRY_OPTIMIZATION' .OR. &
+               TASK_OPTION.EQ.'CELL_OPTIMIZATION') THEN
             CALL EXECUTE_COMMAND_LINE('mkdir -p ./RESTART_GEO')
             IF (debug) WRITE(*,*) "DEBUG: RESTART_GEO directory ensured (mkdir -p)."
           ELSE
@@ -594,6 +601,13 @@ ENDIF
     IF (ace_refresh_every < 0) THEN
       IF (IONODE) WRITE(*,*) "ERROR: ACE_REFRESH must be >= 0. Value = ", ace_refresh_every
       STOP
+    END IF
+    ! With ACE_REFRESH = 0 the projector stays that of the starting orbitals. The
+    ! energy is then not stationary and the forces and the stress are wrong.
+    IF (use_ace .AND. ace_refresh_every == 0 .AND. &
+        (task_option == 'CELL_OPTIMIZATION' .OR. stress_output)) THEN
+      ace_refresh_every = 5      ! 10 and more can make the SCF diverge
+      IF (IONODE) WRITE(6, '(A)') 'NOTE: the stress needs a refreshed ACE projector. ACE_REFRESH is set to 5.'
     END IF
 
     IF (IONODE .AND. debug) WRITE(*,*) "DEBUG: USE_ACE = ", use_ace
@@ -1404,6 +1418,56 @@ END FUNCTION
    close(unit=10) ! close the input file
    write(6,"(A)") repeat("*", 93)
  END SUBROUTINE read_and_print
+
+  ! OPTIMIZATION: CELL. present = .FALSE. when the OPTIMIZATION block is absent.
+  SUBROUTINE read_cell_opt(opt_dict, have_opt)
+    USE kinds, ONLY: dp
+    USE yaml_types, ONLY: type_dictionary, type_error
+    USE cell_opt_types, ONLY: cell_opt
+    USE parallel_env, ONLY: ionode
+    TYPE(type_dictionary), POINTER :: opt_dict
+    LOGICAL, INTENT(IN) :: have_opt
+    TYPE(type_dictionary), POINTER :: cell_dict
+    TYPE(type_error), POINTER :: io_err
+    CHARACTER(LEN=16) :: dof
+
+    IF (.NOT. have_opt) RETURN
+    NULLIFY(io_err)
+    cell_dict => opt_dict%get_dictionary('CELL', required=.FALSE., error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    IF (.NOT. ASSOCIATED(cell_dict)) RETURN
+
+    dof = TRIM(cell_dict%get_string('CELL_DOF', 'ALL', error=io_err))
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    CALL kolafa_upcase(dof)
+    IF (TRIM(dof) /= 'ALL' .AND. TRIM(dof) /= 'VOLUME' .AND. &
+         TRIM(dof) /= 'SHAPE' .AND. TRIM(dof) /= 'AXES') THEN
+      IF (ionode) WRITE(6, '(A,A)') 'CELL_DOF must be ALL, VOLUME, SHAPE or AXES; got ', TRIM(dof)
+      STOP
+    END IF
+    cell_opt%dof = dof
+    cell_opt%pressure = cell_dict%get_real('PRESSURE', 0.0_dp, error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    cell_opt%max_step = cell_dict%get_integer('MAX_STEPS', 100, error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    cell_opt%g_cutoff = cell_dict%get_real('FORCE_CUTOFF', 3.0e-4_dp, error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    cell_opt%stress_cutoff = cell_dict%get_real('STRESS_CUTOFF', 0.05_dp, error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    cell_opt%max_basis = cell_dict%get_integer('MAX_BASIS', 5, error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    cell_opt%pulay_correction = cell_dict%get_logical('PULAY_CORRECTION', .FALSE., error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    cell_opt%weight = cell_dict%get_real('WEIGHT', 2.0_dp, error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+    IF (cell_opt%weight <= 0.0_dp) THEN
+      IF (ionode) WRITE(6, '(A)') 'WEIGHT must be positive'
+      STOP
+    END IF
+    cell_opt%max_displacement = cell_dict%get_real('MAX_DISPLACEMENT', 0.3_dp, error=io_err)
+    IF (ASSOCIATED(io_err)) CALL CHECK_ERROR(TRIM(io_err%message))
+  END SUBROUTINE read_cell_opt
+
 END MODULE yamlread
 
 

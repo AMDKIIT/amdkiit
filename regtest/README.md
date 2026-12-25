@@ -8,10 +8,13 @@ Every case runs for a few steps only:
 | Wavefunction optimization (CG) | 2 steps (`OPTIMIZATION.WAVEFUNCTION.MAX_STEPS: 2`) |
 | Davidson SCF | 2 SCF iterations (`SCF_MAX: 2`) |
 | Geometry optimization | 1 geometry step |
+| Cell optimization | 1 cell step, after a converged SCF. The cases named below run to convergence |
 | Molecular dynamics (BOMD, MTS) | 2 MD steps |
 | Band structure and DOS (`TASK: BANDS`) | none: a small SCF is converged first |
 
-Except for `bands_*` and `dos_*`, the results are therefore **not converged and not physically meaningful**.
+Except for `bands_*`, `dos_*` and the cell cases, the results are therefore **not converged and not physically meaningful**.
+A cell case converges the SCF, because the optimizer stops on an unconverged SCF, and then takes one cell step.
+`si_cell_relax`, `si_cell_axes`, `si_cell_shape` and `si_cell_restart` run until the cell has converged (about 20 to 60 s each).
 The suite checks that each run finishes, prints finite energies, and, with
 `--compare`, reproduces the total energy, forces, MD energies, band energies
 and densities of states stored in `reference.json`.
@@ -58,7 +61,8 @@ driver exits with status 1 if any run fails. It needs Python 3 only.
 Every case runs on 1 MPI rank. A selection also runs on 2 ranks, and with
 `MPI_GROUPS: 2`, to exercise the parallel code paths.
 
-A run may set its own energy tolerance with `"etol"` in `matrix.json`. The
+A run may set its own energy and force tolerance with `"etol"` and `"ftol"` in
+`matrix.json`, and a line that its output must contain with `"expect"`. The
 open-shell cases `ch_pbe_bomd` and `ch_pbe_mts` use 1e-2 Ha and
 `n1_tih4_triplet` uses 2e-2 Ha: after only two steps from the starting guess,
 their energies depend on the LibXC and BLAS versions and on the number of BLAS
@@ -80,6 +84,9 @@ threads, by up to 1.3e-2 Ha. All other runs use the default 1e-6 Ha.
 | `dos_*` | Density of states: H₂O (two species, the lighter one first), open shell O₂ with *k* pools |
 | `tisih6_*`, `sih6_*` | Three species: UPF, and two species with an odd number of electrons |
 | `n1_*` | Nonlinear core correction (UPF) |
+| `si_cell_*`, `h2o_cell_*`, `o2_cell_*` | Cell optimization: Si (KB, UPF with core correction, PBE0, ACE, $k$), water, O$_2$ triplet |
+| `si_cell_relax`, `_axes`, `_shape`, `_restart`, `_maxbasis` | Converged cell optimization with $k$ points: all variables, `AXES` and `SHAPE` under pressure on a skewed cell, restart on two groups with the Pulay correction; stop at `MAX_BASIS` under high pressure (Γ) |
+| `si_lda_stress` | Stress printed at the end of a single-point run |
 
 ## Adding a case
 

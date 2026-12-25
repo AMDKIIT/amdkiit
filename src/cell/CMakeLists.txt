@@ -5,4 +5,5 @@ target_sources(amdkiit PRIVATE
   kpoints.f90
   kpath.f90
   interpolgrid.f90
+  cell_update.f90
 )

@@ -3,6 +3,20 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Cell optimization, `TASK: CELL_OPTIMIZATION`. The atoms and the lattice are
+  relaxed together from the analytic stress. The plane-wave basis is rebuilt
+  when a fixed basis has converged, and a run can be restarted from
+  `RESTART_CELL.<slot>`.
+- `OUTPUT: STRESS: true` prints the stress and the pressure at the end of a
+  run.
+- With `USE_ACE`, a cell optimization or `OUTPUT: STRESS` sets `ACE_REFRESH` to
+  5 if it is 0. The stress and the forces are wrong with a projector that is
+  never refreshed.
+
 ## [2.0.4] - 2026-12-25
 
 ### Fixed

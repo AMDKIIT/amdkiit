@@ -120,7 +120,8 @@ def parse_dos(path):
 
 def run_one(entry, exe, mpirun, workdir, timeout):
     """One run. A case with input_scf.yaml runs that input first, in the same
-    directory: it writes the density that input.yaml (TASK: BANDS) reads."""
+    directory: it writes the density that input.yaml (TASK: BANDS) reads, or the
+    restart files of a stopped cell optimization."""
     rundir = prepare(entry, workdir)
     t0 = time.time()
     if os.path.exists(os.path.join(rundir, "input_scf.yaml")):
@@ -129,7 +130,13 @@ def run_one(entry, exe, mpirun, workdir, timeout):
             return {"returncode": rc, "finished": False, "energies": {},
                     "wall_s": round(time.time() - t0, 1)}
     rc = launch(entry, exe, mpirun, rundir, timeout, "input.yaml", "amdkiit")
-    return collect(rundir, rc, t0)
+    res = collect(rundir, rc, t0)
+    # A run may name a line that its output must contain ("expect" in the matrix).
+    if "expect" in entry:
+        with open(os.path.join(rundir, "amdkiit.out")) as f:
+            if entry["expect"] not in f.read():
+                res["missing"] = entry["expect"]
+    return res
 
 
 def launch(entry, exe, mpirun, rundir, timeout, inp, stem):
@@ -179,6 +186,8 @@ def sanity(res):
         problems.append(f"exit code {res['returncode']}")
     if not res["finished"]:
         problems.append("no 'Program ended' line")
+    if "missing" in res:
+        problems.append(f"no line '{res['missing']}'")
     etot = res["energies"].get("TOTAL ENERGY")
     if etot is None and "eigenvalues" not in res:   # TASK: BANDS prints no energy
         problems.append("no TOTAL ENERGY printed")
@@ -278,7 +287,8 @@ def main():
                 if rid in reference:
                     # A run may set its own "etol" in the matrix (see README).
                     etol = futures[fut].get("etol", args.etol)
-                    problems = compare(reference[rid], res, etol, args.ftol)
+                    problems = compare(reference[rid], res, etol,
+                                       futures[fut].get("ftol", args.ftol))
                 else:
                     problems = ["no reference entry"]
             status = "PASS" if not problems else "FAIL: " + "; ".join(problems)

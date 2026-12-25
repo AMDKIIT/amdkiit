@@ -29,6 +29,7 @@ add_subdirectory(cell)
 add_subdirectory(fft)
 add_subdirectory(electronic)
 add_subdirectory(ions)
+add_subdirectory(stress)
 add_subdirectory(opt)
 add_subdirectory(md)
 

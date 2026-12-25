@@ -112,6 +112,20 @@
   {"case": "dos_o2", "np": 1, "groups": 1},
   {"case": "dos_o2", "np": 2, "groups": 2},
   {"case": "tisih6_upf", "np": 2, "groups": 1},
-  {"case": "sih6_odd", "np": 1, "groups": 1}
+  {"case": "sih6_odd", "np": 1, "groups": 1},
+  {"case": "si_cell_lda", "np": 1, "groups": 1},
+  {"case": "si_cell_lda", "np": 2, "groups": 1},
+  {"case": "si_cell_upf", "np": 1, "groups": 1},
+  {"case": "h2o_cell_lda", "np": 1, "groups": 1},
+  {"case": "o2_cell_triplet", "np": 1, "groups": 1},
+  {"case": "si_cell_pbe0", "np": 1, "groups": 1},
+  {"case": "si_cell_pbe0_ace", "np": 1, "groups": 1},
+  {"case": "si_cell_k", "np": 1, "groups": 1},
+  {"case": "si_cell_relax", "np": 1, "groups": 1, "etol": 1e-5, "ftol": 5e-4, "expect": "CELL OPTIMIZATION CONVERGED"},
+  {"case": "si_cell_axes", "np": 1, "groups": 1, "etol": 1e-5, "ftol": 5e-4, "expect": "CELL OPTIMIZATION CONVERGED"},
+  {"case": "si_cell_shape", "np": 1, "groups": 1, "etol": 1e-5, "ftol": 5e-4, "expect": "CELL OPTIMIZATION CONVERGED"},
+  {"case": "si_cell_restart", "np": 2, "groups": 2, "etol": 1e-5, "ftol": 5e-4, "expect": "CELL OPTIMIZATION CONVERGED"},
+  {"case": "si_cell_maxbasis", "np": 1, "groups": 1, "expect": "CELL OPTIMIZATION STOPPED: MAX_BASIS"},
+  {"case": "si_lda_stress", "np": 1, "groups": 1}
  ]
 }
