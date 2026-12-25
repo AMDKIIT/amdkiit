@@ -230,7 +230,7 @@ MODULE xc
           CALL xc_f03_func_end(xc_func)
 
           ex_tot(i,ir) = ex_tot(i,ir) + scale(ir)* (ex(1)*(ro(1)+ro(2)))
-          vpot_tot(i,:)= vpot_tot(i,:)+vpot(:)
+          vpot_tot(i,:)= vpot_tot(i,:) + scale(ir)*vpot(:)
         ENDDO
       ENDIF
     ENDDO
