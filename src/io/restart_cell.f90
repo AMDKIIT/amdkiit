@@ -141,6 +141,7 @@ CONTAINS
   SUBROUTINE restart_read_cell(istep)
     USE cell_types, ONLY: a_cell, a_lattice, b_cell, cell_volume, cutoff, gamma_point, Gcutoff, &
          nrgrids, twopibya, twopibya2, use_user_mesh, user_mesh
+    USE cell_opt_types, ONLY: cell_opt
     USE cell_update, ONLY: cell_set_basis
     USE constants, ONLY: pi
     USE ions_types, ONLY: atco, atom_p_sp, atom_t, sp_t
@@ -222,6 +223,12 @@ CONTAINS
     flag(7) = saved_step
     CALL MPI_IBcast(flag, 8)
     saved_step = flag(7)
+    ! No step would be left to do. Stop here, before the restart file is written.
+    IF (saved_step > cell_opt%max_step) THEN
+      IF (ionode) WRITE(6, '(A,I0,A,I0,A)') 'Cell restart: the saved step ', saved_step, &
+           ' is past OPTIMIZATION: CELL: MAX_STEPS (', cell_opt%max_step, '). Increase MAX_STEPS.'
+      STOP
+    END IF
     CALL MPI_RBcasts(alat, 1)
     CALL MPI_RBcast(a_now, 9)
     CALL MPI_RBcast(a_basis, 9)

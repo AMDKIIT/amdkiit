@@ -955,6 +955,8 @@ External pressure. The minimized quantity is the enthalpy $E + P\Omega$.
 
 \begin{keyword}{CELL-MAX}{MAX\_STEPS}{integer}{100}{\Avail}
 Maximum number of cell steps on one plane-wave basis.
+A restarted run keeps the step number, so \texttt{MAX\_STEPS} must not be
+smaller than the saved step.
 \end{keyword}
 
 \begin{keyword}{CELL-FORCE}{FORCE\_CUTOFF}{real (Hartree/bohr)}{$3.0\times10^{-4}$}{\Avail}
