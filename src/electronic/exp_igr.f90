@@ -323,4 +323,88 @@ END SUBROUTINE exp_igrxfactor
   RETURN
   END SUBROUTINE form_factor
 
+  ! d vps(is,ig) / d hg(ig). vps already contains 1/Omega.
+  ! The radial table is the same one form_factor / form_factor_upf interpolates.
+  SUBROUTINE local_vloc_deriv(dvps)
+    USE max_parameter_pp, ONLY: nspln, splnmax
+    USE kinds, ONLY: dp
+    USE cell_types, ONLY: cell_volume, Gcutoff, hg, ngrho_l, twopibya
+    USE cell_opt_types, ONLY: radial_g_margin
+    USE ions_types, ONLY: l_local, l_upf, lmax, meshv, raggio, rr, rw, sp_t, vr, zv
+    USE interpolgrid
+    USE constants
+    USE math
+    REAL(KIND=dp), INTENT(OUT) :: dvps(sp_t, ngrho_l)
+    INTEGER :: is, ir, il, ig
+    REAL(KIND=dp) :: fint(splnmax), dfint(splnmax)
+    REAL(KIND=dp) :: check, xg, xrg, flx, gtab
+    REAL(KIND=dp), ALLOCATABLE :: voo(:), vo(:), dvo(:), ggnh(:)
+    LOGICAL :: zer
+
+    ALLOCATE(voo(nspln), vo(ngrho_l), dvo(ngrho_l), ggnh(nspln))
+    gtab = Gcutoff%rho * radial_g_margin
+    DO il = 1, nspln
+      ggnh(il) = (il - 1) * gtab / DBLE(nspln - 1)
+    END DO
+
+    DO is = 1, sp_t
+      fint = 0.0_dp
+      IF (l_upf) THEN
+        DO ir = 1, meshv(is)
+          fint(ir) = rr(ir, is) * rr(ir, is) * vr(ir, is, 1) + zv(is) * derf(rr(ir, is) / raggio) * rr(ir, is)
+        END DO
+      ELSE
+        DO ir = 1, meshv(is)
+          fint(ir) = rw(ir, is)**3 * vr(ir, is, l_local(is)) + &
+               zv(is) * derf(rw(ir, is) / raggio) * rw(ir, is)**2
+          zer = DABS(rw(ir, is)) < 1.0d-8
+          IF (.NOT. zer) THEN
+            check = vr(ir, is, l_local(is)) + zv(is) * derf(rw(ir, is) / raggio) / rw(ir, is)
+          ELSE
+            check = vr(ir, is, l_local(is)) + 2.0d0 * zv(is) / (DSQRT(pi) * raggio)
+          END IF
+          IF (DABS(check) < 1.0d-8) fint(ir) = 0.0d0
+        END DO
+      END IF
+      voo = 0.0_dp
+      DO il = 1, nspln
+        xg = SQRT(ggnh(il)) * twopibya
+        IF (xg > 1.0d-6) THEN
+          DO ir = 1, meshv(is)
+            IF (l_upf) THEN
+              xrg = rr(ir, is) * xg
+              IF (xrg > 1.0d-12) THEN
+                dfint(ir) = fint(ir) * SIN(xrg) / xrg * rw(ir, is)
+              ELSE
+                dfint(ir) = fint(ir) * rw(ir, is)
+              END IF
+            ELSE
+              xrg = rw(ir, is) * xg
+              dfint(ir) = fint(ir) * SIN(xrg) / xrg
+            END IF
+          END DO
+        ELSE
+          IF (l_upf) THEN
+            DO ir = 1, meshv(is)
+              dfint(ir) = fint(ir) * rw(ir, is)
+            END DO
+          ELSE
+            CALL dcopy(meshv(is), fint(1), 1, dfint(1), 1)
+          END IF
+        END IF
+        CALL simpsn(meshv(is), dfint(1), flx)
+        IF (l_upf) THEN
+          voo(il) = fourpi * flx
+        ELSE
+          voo(il) = (LOG(rr(meshv(is), is) / rr(1, is)) / DBLE(meshv(is) - 1)) * fourpi * flx
+        END IF
+      END DO
+      CALL spline_inter_d(nspln, ggnh, voo, hg(1), vo, dvo, ngrho_l)
+      DO ig = 1, ngrho_l
+        dvps(is, ig) = dvo(ig) / cell_volume
+      END DO
+    END DO
+    DEALLOCATE(voo, vo, dvo, ggnh)
+  END SUBROUTINE local_vloc_deriv
+
 END MODULE exp_igr
