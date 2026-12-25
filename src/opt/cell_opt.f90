@@ -19,13 +19,15 @@
 ! including the factor sqrt(N).
 !
 ! Program flow
-!   step loop    at most MAX_STEPS times
-!     SCF        electronic_step (Gamma, k points, CG, Davidson)
-!     stress     stress_total
-!     test       forces and stress below their limits, and SCF converged
-!     next point sqnm_step, broadcast, cell_apply
-!   The plane-wave basis stays fixed. A cell that leaves the table margin
-!   stops the run; the basis rebuild is the next stage.
+!   basis loop   at most MAX_BASIS plane-wave sets
+!     step loop  at most MAX_STEPS times
+!       SCF      electronic_step (Gamma, k points, CG, Davidson)
+!       stress   stress_total, and the Pulay estimate if requested
+!       test     forces and stress below their limits, and SCF converged
+!       next     sqnm_step, broadcast, cell_apply
+!     rebuild    new plane waves at the input cutoff
+!   The basis is also rebuilt when a step would leave the table margin.
+!   The run is finished when the first point of a new basis is already converged.
 !
 ! Called from: main, in place of optimize.
 ! Plan: doc/plans/CELL_OPT_PLAN.md, sections 2 to 6.
@@ -48,36 +50,33 @@ CONTAINS
   SUBROUTINE cell_optimize()
     USE cell_opt_types, ONLY: cell_opt, stress, au2gpa
     USE cell_types, ONLY: a_cell, cell_volume, gamma_point
-    USE cell_update, ONLY: cell_apply, cell_frac_from_atco, radial_tables_rebuild
+    USE cell_update, ONLY: cell_apply, cell_basis_rebuild, cell_frac_from_atco, &
+         cell_note_basis, cell_rebuilt, radial_tables_rebuild
     USE do_opt, ONLY: electronic_step
     USE electronic_state, ONLY: etotal, orb, use_ace, status_ace
     USE ions_types, ONLY: atom_t, force, NA_MAX, sp_t, atco, atom_p_sp
     USE mympi, ONLY: MPI_GlobSumR2, MPI_RBcast
     USE parallel_env, ONLY: ionode
-    USE restart_k, ONLY: k_restart_ortho
-    USE restart_write_mod, ONLY: maxruntime_stop
-    USE run_control, ONLY: read_restart, scf_converged
+    USE restart_cell, ONLY: restart_cell_loaded, restart_take_geometry, restart_take_reference, &
+         restart_take_sqnm, restart_write_cell, write_cell_trajectory
+    USE restart_k, ONLY: k_restart_ortho, restart_write_geo_k
+    USE restart_write_mod, ONLY: maxruntime_reached, maxruntime_stop, restart_mapgp_reset, &
+         restart_write_geoopt_state
+    USE run_control, ONLY: read_restart, restart_freq, scf_converged, write_restart
     USE sqnm, ONLY: sqnm_state, sqnm_init, sqnm_step
-    USE stress_module, ONLY: stress_total, stress_print
+    USE stress_module, ONLY: stress_pulay_add, stress_total, stress_print
     USE wfn_initialize, ONLY: ortho_gs
-    INTEGER :: istep, is, ia, iat
+    INTEGER :: istep, is, ia, iat, nbasis, istep0, last_step
     REAL(KIND=dp) :: a_new(3, 3)
     REAL(KIND=dp) :: p_au, enthalpy, fmax, smax, pressure
     REAL(KIND=dp), ALLOCATABLE :: x(:), g(:), frac(:, :)
     TYPE(sqnm_state) :: opt
-    LOGICAL :: accepted, converged, checked
+    LOGICAL :: accepted, converged, checked, finished, fresh_basis
     CHARACTER(LEN=32) :: env
     INTEGER :: env_stat
 
-    IF (read_restart) THEN
-      IF (ionode) WRITE(6, '(A)') 'Cell optimization: restart is not implemented yet'
-      STOP
-    END IF
-    IF (cell_opt%pulay_correction .AND. ionode) THEN
-      WRITE(6, '(A)') 'Cell optimization: PULAY_CORRECTION is ignored until the basis rebuild'
-    END IF
-
     CALL radial_tables_rebuild()
+    CALL cell_note_basis()
     a0 = a_cell
     CALL invert3(a0, a0_inv)
     len0(1) = SQRT(DOT_PRODUCT(a0(:, 1), a0(:, 1)))
@@ -112,9 +111,36 @@ CONTAINS
     ALLOCATE(x(nvar), g(nvar), frac(3, atom_t))
     CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
     converged = .FALSE.
+    finished = .FALSE.
+    fresh_basis = .FALSE.
+    nbasis = 1
+    istep0 = 0
+    last_step = 0
+    IF (read_restart) THEN
+      IF (.NOT. restart_cell_loaded()) THEN
+        IF (ionode) WRITE(6, '(A)') 'Cell optimization: the cell restart was not read'
+        STOP
+      END IF
+      CALL restart_take_geometry(istep0, a_new, frac)
+      CALL restart_take_reference(a0, nbasis, fresh_basis)
+      CALL invert3(a0, a0_inv)
+      len0(1) = SQRT(DOT_PRODUCT(a0(:, 1), a0(:, 1)))
+      len0(2) = SQRT(DOT_PRODUCT(a0(:, 2), a0(:, 2)))
+      len0(3) = SQRT(DOT_PRODUCT(a0(:, 3), a0(:, 3)))
+      vol0 = reference_volume(a0)
+      CALL cell_apply(a_new, frac)
+      IF (gamma_point) THEN
+        CALL ortho_gs(orb)
+      ELSE
+        CALL k_restart_ortho()
+      END IF
+      CALL restart_take_sqnm(opt)
+    END IF
 
-    DO istep = 0, cell_opt%max_step
+    DO WHILE (.NOT. finished)
+    DO istep = istep0, cell_opt%max_step
       CALL electronic_step(istep)
+      last_step = istep
       IF (maxruntime_stop) THEN
         IF (ionode) WRITE(6, '(A)') 'Cell optimization stopped: MAXRUNTIME'
         EXIT
@@ -125,6 +151,7 @@ CONTAINS
       END IF
       CALL MPI_GlobSumR2(force, 3 * NA_MAX * sp_t)
       CALL stress_total()
+      IF (cell_opt%pulay_correction) CALL stress_pulay_add()
       CALL stress_print()
       CALL cell_pack(x, g, p_au)
 
@@ -151,10 +178,16 @@ CONTAINS
         WRITE(6, '(A,3F14.6)') '  a3 ', a_cell(:, 3)
       END IF
 
+      CALL write_cell_trajectory(istep)
+      IF (write_restart .AND. restart_freq > 0) THEN
+        IF (MOD(istep, restart_freq) == 0) CALL cell_checkpoint(istep, opt, a0, nbasis, fresh_basis)
+      END IF
+
       IF (converged) THEN
-        IF (ionode) WRITE(6, '(A)') 'CELL OPTIMIZATION CONVERGED'
+        IF (ionode) WRITE(6, '(A,I3)') 'CELL BASIS CONVERGED ', nbasis
         EXIT
       END IF
+      fresh_basis = .FALSE.
       IF (.NOT. scf_converged) THEN
         IF (ionode) THEN
           WRITE(6, '(A)') 'CELL OPTIMIZATION STOPPED: the SCF is not converged'
@@ -164,6 +197,12 @@ CONTAINS
       END IF
       IF (istep == cell_opt%max_step) THEN
         IF (ionode) WRITE(6, '(A)') 'CELL OPTIMIZATION NOT CONVERGED'
+        finished = .TRUE.
+        EXIT
+      END IF
+      IF (maxruntime_reached(istep)) THEN
+        IF (write_restart) CALL cell_checkpoint(istep, opt, a0, nbasis, fresh_basis)
+        finished = .TRUE.
         EXIT
       END IF
 
@@ -174,14 +213,47 @@ CONTAINS
       END IF
       CALL cell_unpack(x, a_new, frac)
       CALL cell_enforce(a_new)
-      ! cell_apply stops before interpolating if the new cell leaves the margin.
+      ! cell_apply rebuilds the basis if the new cell leaves the table margin.
       CALL cell_apply(a_new, frac)
+      IF (cell_rebuilt()) THEN
+        nbasis = nbasis + 1
+        IF (nbasis > cell_opt%max_basis) THEN
+          IF (ionode) WRITE(6, '(A)') 'CELL OPTIMIZATION STOPPED: MAX_BASIS'
+          finished = .TRUE.
+          EXIT
+        END IF
+        CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
+        fresh_basis = .TRUE.
+      END IF
       IF (gamma_point) THEN
         CALL ortho_gs(orb)
       ELSE
         CALL k_restart_ortho()
       END IF
     END DO
+
+    IF (finished) EXIT
+    IF (.NOT. converged) THEN
+      finished = .TRUE.
+      EXIT
+    END IF
+    ! The fixed-basis minimum still has the Pulay error. Rebuild and test the
+    ! first point of the new basis.
+    ! The first point of a new basis is already converged: the Pulay error
+    ! of the previous basis did not move the minimum past the thresholds.
+    IF (fresh_basis .OR. nbasis >= cell_opt%max_basis) THEN
+      finished = .TRUE.
+      EXIT
+    END IF
+    CALL cell_basis_rebuild()
+    nbasis = nbasis + 1
+    fresh_basis = .TRUE.
+    CALL sqnm_init(opt, nvar, 1.0_dp, cell_opt%max_displacement)
+    istep0 = 0
+    converged = .FALSE.
+    END DO
+    IF (converged .AND. ionode) WRITE(6, '(A)') 'CELL OPTIMIZATION CONVERGED'
+    IF (write_restart) CALL cell_checkpoint(last_step, opt, a0, nbasis, fresh_basis)
 
     IF (ionode) THEN
       WRITE(6, '(A)') 'Final coordinates (bohr)'
@@ -195,6 +267,32 @@ CONTAINS
     END IF
     DEALLOCATE(x, g, frac)
   END SUBROUTINE cell_optimize
+
+  SUBROUTINE cell_checkpoint(istep, opt, a_ref, nbasis, fresh)
+    USE cell_types, ONLY: gamma_point
+    USE restart_cell, ONLY: restart_write_cell
+    USE restart_k, ONLY: restart_write_geo_k
+    USE restart_write_mod, ONLY: restart_mapgp_reset, restart_write_geoopt_state
+    USE sqnm, ONLY: sqnm_state
+    INTEGER, INTENT(IN) :: istep, nbasis
+    LOGICAL, INTENT(IN) :: fresh
+    REAL(KIND=dp), INTENT(IN) :: a_ref(3, 3)
+    TYPE(sqnm_state), INTENT(IN) :: opt
+
+    CALL restart_mapgp_reset()
+    CALL restart_write_mod_gather()
+    CALL restart_write_cell(istep, opt, a_ref, nbasis, fresh)
+    IF (gamma_point) THEN
+      CALL restart_write_geoopt_state()
+    ELSE
+      CALL restart_write_geo_k()
+    END IF
+  END SUBROUTINE cell_checkpoint
+
+  SUBROUTINE restart_write_mod_gather()
+    USE restart_write_mod, ONLY: restart_gather_mapgp
+    CALL restart_gather_mapgp()
+  END SUBROUTINE restart_write_mod_gather
 
   ! Atoms and cell to the variables q, A~ and their gradient.
   SUBROUTINE cell_pack(x, g, p_au)
@@ -367,6 +465,16 @@ CONTAINS
       END DO
     END DO
   END FUNCTION stress_error
+
+  REAL(KIND=dp) FUNCTION reference_volume(a) RESULT(vol)
+    USE set_cell, ONLY: get_cell_volume
+    REAL(KIND=dp), INTENT(IN) :: a(3, 3)
+    REAL(KIND=dp), TARGET :: hold(3, 3)
+    REAL(KIND=dp), POINTER :: ap(:, :)
+    hold = a
+    ap => hold
+    vol = get_cell_volume(ap)
+  END FUNCTION reference_volume
 
   FUNCTION identity3() RESULT(eye)
     REAL(KIND=dp) :: eye(3, 3)

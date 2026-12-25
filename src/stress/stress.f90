@@ -14,7 +14,7 @@ MODULE stress_module
   USE kinds, ONLY: dp
   IMPLICIT NONE
   PRIVATE
-  PUBLIC :: stress_total, stress_print, stress_guard
+  PUBLIC :: stress_total, stress_print, stress_guard, stress_pulay_add
 
 CONTAINS
 
@@ -114,6 +114,74 @@ CONTAINS
       END DO
     END IF
   END SUBROUTINE stress_print
+
+  ! Estimated Pulay stress. The fixed plane-wave set lowers the effective
+  ! cutoff when the cell expands, so the calculated pressure is too tensile.
+  ! dE/dEcut comes from the energy rise after the outer shell of the present
+  ! orbitals is removed. The correction is hydrostatic:
+  !   P_Pulay = -(2/3) (Ecut/Omega) dE/dEcut
+  ! and AMDKIIT stores stress = -pressure on the diagonal, so each diagonal
+  ! component gains P_Pulay. Ecut enters in Hartree (cutoff%pw is Rydberg).
+  SUBROUTINE stress_pulay_add()
+    USE cell_opt_types, ONLY: au2gpa, stress
+    USE cell_types, ONLY: cell_volume, cutoff, gamma_point, Gcutoff, hg, ngpw_l
+    USE cell_update, ONLY: cell_energy_refresh
+    USE electronic_state, ONLY: etotal, nstate, orb
+    USE kpoint_types, ONLY: hgk, ngk_l, nkpt, orb_k
+    USE kpoints, ONLY: k_pool_owns
+    USE parallel_env, ONLY: ionode, n_cp_grps
+    USE restart_k, ONLY: k_restart_ortho
+    USE wfn_initialize, ONLY: ortho_gs
+    REAL(KIND=dp), PARAMETER :: delta = 0.08_dp
+    REAL(KIND=dp) :: e_full, e_low, ecut_ha, dedcut, p_pulay, gcut
+    COMPLEX(KIND=dp), ALLOCATABLE :: orb_save(:, :), orb_k_save(:, :, :)
+    INTEGER :: ig, ik, m
+
+    e_full = etotal
+    gcut = (1.0_dp - delta) * Gcutoff%pw
+    IF (gamma_point) THEN
+      ALLOCATE(orb_save(ngpw_l, nstate))
+      orb_save = orb(1:ngpw_l, :)
+      DO ig = 1, ngpw_l
+        IF (hg(ig) > gcut) orb(ig, :) = (0.0_dp, 0.0_dp)
+      END DO
+      CALL ortho_gs(orb)
+    ELSE
+      ALLOCATE(orb_k_save(SIZE(orb_k, 1), SIZE(orb_k, 2), SIZE(orb_k, 3)))
+      orb_k_save = orb_k
+      DO ik = 1, nkpt
+        IF (n_cp_grps > 1) THEN
+          IF (.NOT. k_pool_owns(ik)) CYCLE
+        END IF
+        DO m = 1, ngk_l(ik)
+          IF (hgk(m, ik) > gcut) orb_k(m, :, ik) = (0.0_dp, 0.0_dp)
+        END DO
+      END DO
+      CALL k_restart_ortho()
+    END IF
+    CALL cell_energy_refresh()
+    e_low = etotal
+    IF (gamma_point) THEN
+      orb(1:ngpw_l, :) = orb_save
+      DEALLOCATE(orb_save)
+    ELSE
+      orb_k = orb_k_save
+      DEALLOCATE(orb_k_save)
+    END IF
+    CALL cell_energy_refresh()
+    etotal = e_full
+
+    ecut_ha = 0.5_dp * cutoff%pw
+    dedcut = (e_full - e_low) / (delta * ecut_ha)
+    ! e_low is the energy without the outer shell, so e_full - e_low is negative
+    ! when the shell lowers the energy. dE/dEcut is then negative.
+    p_pulay = -(2.0_dp / 3.0_dp) * (ecut_ha / cell_volume) * dedcut
+    stress(1, 1) = stress(1, 1) + p_pulay
+    stress(2, 2) = stress(2, 2) + p_pulay
+    stress(3, 3) = stress(3, 3) + p_pulay
+    IF (ionode) WRITE(6, '(A,F12.4,A,ES12.4)') '  Pulay pressure ', p_pulay * au2gpa, &
+         ' GPa  dE/dEcut ', dedcut
+  END SUBROUTINE stress_pulay_add
 
   ! Stops for a charged cell, a meta-GGA, or a range-separated hybrid.
   SUBROUTINE stress_guard()

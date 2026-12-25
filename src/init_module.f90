@@ -40,10 +40,11 @@ SUBROUTINE initialize
   USE total_energy_k, ONLY: k_ewald_shells
   USE total_charge_mod, ONLY: apply_total_charge
   USE restart_write_mod
+  USE restart_cell, ONLY: restart_read_cell
   USE restart_k, ONLY: k_restart_ortho, restart_read_geo_k, restart_read_wf_k
   USE timers
   IMPLICIT NONE
-  INTEGER ::i,is,ia,nocc,nextra
+  INTEGER ::i,is,ia,nocc,nextra, cell_restart_step
   REAL(KIND=dp), ALLOCATABLE :: occ_tmp(:)
   IF(ionode)WRITE(6,'(A,I10)')'Number of MPI processes = ', ncpu
 
@@ -167,6 +168,12 @@ SUBROUTINE initialize
   IF(IONODE)write(6,"(A)")repeat("*", 93)
   CALL tm_stop(TM_INIT_PSEUDO)
 
+
+  ! Cell restart: the plane waves belong to the basis cell, not the input cell.
+  ! Read it before the G list and the mesh are built.
+  IF (read_restart .AND. task_option == 'CELL_OPTIMIZATION') THEN
+    CALL restart_read_cell(cell_restart_step)
+  END IF
 
   ! Gamma: Gcutoff%pw is the G-list cutoff, so ngpw is unchanged.
   ! k path: the builder sees Gcut_list, then the physical cutoff is restored.
@@ -318,6 +325,21 @@ SUBROUTINE initialize
         CALL restart_read_geo_k
       END IF
       DEALLOCATE(eigr,eigrxrhos,eigrxvps,eigr_pw)   ! only needed because ATCO just changed
+      CALL exp_igrxfactor
+      IF (gamma_point) THEN
+        CALL ortho_gs(orb)
+      ELSE
+        CALL k_restart_ortho
+      END IF
+    ELSE IF (TASK_OPTION == 'CELL_OPTIMIZATION') THEN
+      ! Coefficients belong to the basis cell. cell_optimize then moves to the
+      ! present cell stored in the restart file.
+      IF (gamma_point) THEN
+        CALL restart_read_geoopt_state
+      ELSE
+        CALL restart_read_geo_k
+      END IF
+      DEALLOCATE(eigr, eigrxrhos, eigrxvps, eigr_pw)
       CALL exp_igrxfactor
       IF (gamma_point) THEN
         CALL ortho_gs(orb)

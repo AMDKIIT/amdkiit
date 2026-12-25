@@ -541,7 +541,8 @@ MODULE yamlread
 
      
         IF (write_restart) THEN
-          IF (TASK_OPTION.EQ.'GEOMETRY_OPTIMIZATION') THEN
+          IF (TASK_OPTION.EQ.'GEOMETRY_OPTIMIZATION' .OR. &
+               TASK_OPTION.EQ.'CELL_OPTIMIZATION') THEN
             CALL EXECUTE_COMMAND_LINE('mkdir -p ./RESTART_GEO')
             IF (debug) WRITE(*,*) "DEBUG: RESTART_GEO directory ensured (mkdir -p)."
           ELSE

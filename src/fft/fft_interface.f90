@@ -43,7 +43,23 @@ MODULE fft_interface
   INTEGER,            PRIVATE :: fft_plan_kind(fft_plan_cache_max) ! 1..4 for NN/NT/TN/TT
   LOGICAL,            PRIVATE :: fft_plan_valid(fft_plan_cache_max) = .FALSE.
 
+  INTERFACE
+    SUBROUTINE dfftw_destroy_plan(plan)
+      INTEGER*8 :: plan
+    END SUBROUTINE dfftw_destroy_plan
+  END INTERFACE
+
  CONTAINS
+
+  ! Drop cached FFTW plans. The next transform builds plans for the new mesh.
+  SUBROUTINE fft_plans_reset()
+    INTEGER :: ic
+    DO ic = 1, fft_plan_cache_n
+      IF (fft_plan_valid(ic)) CALL dfftw_destroy_plan(fft_plan_ids(ic))
+      fft_plan_valid(ic) = .FALSE.
+    END DO
+    fft_plan_cache_n = 0
+  END SUBROUTINE fft_plans_reset
  !+++++++++++++++++++++++++
   SUBROUTINE fft_forward(fz, sparse)
    USE kinds

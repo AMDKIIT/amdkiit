@@ -29,8 +29,12 @@ MODULE cell_update
   PUBLIC :: cell_apply, cell_basis_rebuild, cell_basis_is_valid
   PUBLIC :: cell_frac_from_atco, cell_energy_refresh, radial_tables_rebuild
   PUBLIC :: cell_apply_run_check
+  PUBLIC :: cell_note_basis, cell_set_basis, cell_basis_matrix, cell_rebuilt
 
   LOGICAL, SAVE :: tables_ready_for_margin = .FALSE.
+  LOGICAL, SAVE :: rebuilt_now = .FALSE.
+  LOGICAL, SAVE :: basis_known = .FALSE.
+  REAL(KIND=dp), SAVE :: a_basis(3, 3) = 0.0_dp
 
 CONTAINS
 
@@ -147,6 +151,7 @@ CONTAINS
     END DO
 
     CALL compute_gvec_gvec2()
+    CALL k_ewald_shells()
 
     IF (.NOT. gamma_point) THEN
       DO ik = 1, nkpt
@@ -172,12 +177,14 @@ CONTAINS
       END DO
     END IF
 
-    ! Form factors interpolate the radial tables. Stop here, before that,
-    ! when a fixed plane wave has moved past the table.
+    rebuilt_now = .FALSE.
+    ! A fixed plane wave past the table cannot be interpolated. Build a new
+    ! basis for the present cell, then the form factors below are not used:
+    ! cell_basis_rebuild computes them for the new set.
     IF (.NOT. cell_basis_is_valid()) THEN
-      WRITE(6, '(A)') &
-           'Cell optimization: the cell left the plane-wave margin. Basis rebuild is not implemented yet'
-      STOP
+      CALL cell_basis_rebuild()
+      CALL tm_stop(TM_CELL_UPDATE)
+      RETURN
     END IF
 
     IF (l_upf) THEN
@@ -187,7 +194,6 @@ CONTAINS
     END IF
     IF (any_nlcc) CALL nlcc_form_factor()
     CALL exp_igrxfactor()
-    CALL k_ewald_shells()
     IF (l_upf) THEN
       CALL upf_nlpro()
     ELSE
@@ -315,12 +321,402 @@ CONTAINS
     IF (ionode) WRITE(6, '(A)') 'CELL_APPLY_CHECK PASS'
   END SUBROUTINE cell_apply_run_check
 
+  SUBROUTINE cell_note_basis()
+    USE cell_types, ONLY: a_cell
+    a_basis = a_cell
+    basis_known = .TRUE.
+  END SUBROUTINE cell_note_basis
+
+  SUBROUTINE cell_set_basis(a)
+    REAL(KIND=dp), INTENT(IN) :: a(3, 3)
+    a_basis = a
+    basis_known = .TRUE.
+  END SUBROUTINE cell_set_basis
+
+  SUBROUTINE cell_basis_matrix(a)
+    REAL(KIND=dp), INTENT(OUT) :: a(3, 3)
+    a = a_basis
+  END SUBROUTINE cell_basis_matrix
+
+  LOGICAL FUNCTION cell_rebuilt()
+    cell_rebuilt = rebuilt_now
+  END FUNCTION cell_rebuilt
+
   !==========================================================================
   ! cell_basis_rebuild
+  !--------------------------------------------------------------------------
+  ! New plane waves for the present cell at the input cutoff. a_lattice stays
+  ! the frozen unit. Orbitals are mapped by Miller index and reorthonormalized.
   !==========================================================================
   SUBROUTINE cell_basis_rebuild()
-    CALL cell_opt_todo('cell_basis_rebuild')
+    USE cell_types, ONLY: a_cell, a_lattice, b_cell, cell_volume, cutoff, gamma_point, &
+         gvec, hg, inyh, mapgp, ngpw, ngpw_l, ngrho_l, nrgrids, nrgrids_l, nrlead, &
+         nrlead_l, nrxplane, Ggridinfo, use_user_mesh, user_mesh, Gcutoff
+    USE electronic_state, ONLY: dir_prev, dorb, nspin_den, nstate, orb, rho, rho_g, v_pot
+    USE fft_interface, ONLY: fft_plans_reset, prepare_fft
+    USE fft_maps, ONLY: map_grid1d_m, map_grid1d_m_pw, map_grid1d_p, map_grid1d_p_pw, &
+         max_fft, xscatter_fft_cat
+    USE gvectors, ONLY: set_ngvectors, set_reciprocal
+    USE ions_types, ONLY: any_nlcc, beta_g, beta_psi, eigr, eigr_pw, eigrxrhos, eigrxvps, &
+         l_upf, rhos, vps
+    USE kpoint_types, ONLY: beta_g_k, beta_psi_k, dorb_k, dir_prev_k, fft_idx_k, hgk, &
+         igk, ngk, ngk_l, nkpt, orb_k
+    USE kpoints, ONLY: kpt_apply_list_cutoff, kpt_build_basis, kpt_refresh_cell, &
+         kpt_restore_cutoff
+    USE mympi, ONLY: MPI_GlobSumC2, MPI_GlobSumI2
+    USE nlcc, ONLY: nlcc_form_factor
+    USE parallel_env, ONLY: ionode, ncpu
+    USE pseudopotential, ONLY: nlpro, upf_nlpro
+    USE pseudopotential_k, ONLY: build_twnl_k
+    USE exp_igr, ONLY: exp_igrxfactor, form_factor, form_factor_upf
+    USE restart_k, ONLY: k_restart_ortho
+    USE set_cell, ONLY: set_r_grids
+    USE total_energy, ONLY: hfx_kernel_reset
+    USE hfx_k, ONLY: hfx_kernel_reset_k
+    USE ace_module, ONLY: ace_finalize, ace_valid
+    USE ace_k, ONLY: ace_k_valid
+    USE wfn_initialize, ONLY: ortho_gs
+    INTEGER :: ig, ix, iy, iz, nh1, nh2, nh3, j
+    INTEGER, ALLOCATABLE :: mill(:, :)
+    COMPLEX(KIND=dp), ALLOCATABLE :: coeff(:, :)
+    COMPLEX(KIND=dp), ALLOCATABLE :: kcoeff(:), ksave(:)
+    INTEGER, ALLOCATABLE :: kkey(:, :), kkey_loc(:, :)
+    INTEGER :: nloc, nmax, ntot
+    INTEGER :: ngpw_old
+
+    IF (ionode) WRITE(6, '(A)') 'CELL BASIS REBUILD'
+    rebuilt_now = .TRUE.
+
+    ! Save Gamma coefficients by global mapgp, with the Miller index of each G.
+    ngpw_old = ngpw
+    IF (gamma_point) THEN
+      ALLOCATE(mill(3, ngpw_old), coeff(ngpw_old, nstate))
+      mill = 0
+      coeff = (0.0_dp, 0.0_dp)
+      nh1 = nrgrids(1) / 2 + 1
+      nh2 = nrgrids(2) / 2 + 1
+      nh3 = nrgrids(3) / 2 + 1
+      DO ig = 1, ngpw_l
+        mill(1, mapgp(ig)) = inyh(1, ig) - nh1
+        mill(2, mapgp(ig)) = inyh(2, ig) - nh2
+        mill(3, mapgp(ig)) = inyh(3, ig) - nh3
+        coeff(mapgp(ig), :) = orb(ig, :)
+      END DO
+      CALL MPI_GlobSumI2(mill, 3 * ngpw_old)
+      CALL MPI_GlobSumC2(coeff, ngpw_old * nstate)
+    ELSE
+      CALL save_k_coeffs(nloc, nmax, kkey_loc, ksave)
+      CALL gather_k_coeffs(nloc, nmax, kkey_loc, ksave, ntot, kkey, kcoeff)
+      CALL kpt_refresh_cell(b_cell, Gcutoff%rho)
+    END IF
+
+    CALL drop_basis_arrays()
+    CALL fft_plans_reset()
+
+    IF (use_user_mesh) THEN
+      nrgrids = user_mesh
+    ELSE
+      CALL set_r_grids(a_cell, cutoff%rho, nrgrids)
+    END IF
+    IF (ANY(nrgrids < ncpu)) THEN
+      IF (ionode) WRITE(6, '(A)') 'cell_basis_rebuild: mesh smaller than the number of ranks'
+      STOP
+    END IF
+
+    IF (gamma_point) THEN
+      CALL set_ngvectors()
+      CALL set_reciprocal()
+    ELSE
+      CALL kpt_apply_list_cutoff(Gcutoff%pw)
+      CALL set_ngvectors()
+      CALL set_reciprocal()
+      CALL kpt_restore_cutoff(Gcutoff%pw)
+    END IF
+    CALL prepare_fft()
+    IF (.NOT. gamma_point) THEN
+      CALL kpt_build_basis(ngpw_l, gvec(:, 1:ngpw_l), g0_stat_of(), &
+           map_grid1d_p_pw, map_grid1d_m_pw)
+    END IF
+
+    IF (gamma_point) THEN
+      ALLOCATE(orb(ngpw_l, nstate), dorb(ngpw_l, nstate))
+      orb = (0.0_dp, 0.0_dp)
+      dorb = (0.0_dp, 0.0_dp)
+      IF (ASSOCIATED(dir_prev)) THEN
+        DEALLOCATE(dir_prev)
+        NULLIFY(dir_prev)
+      END IF
+      nh1 = nrgrids(1) / 2 + 1
+      nh2 = nrgrids(2) / 2 + 1
+      nh3 = nrgrids(3) / 2 + 1
+      DO ig = 1, ngpw_l
+        ix = inyh(1, ig) - nh1
+        iy = inyh(2, ig) - nh2
+        iz = inyh(3, ig) - nh3
+        DO j = 1, ngpw_old
+          IF (mill(1, j) == ix .AND. mill(2, j) == iy .AND. mill(3, j) == iz) THEN
+            orb(ig, :) = coeff(j, :)
+            EXIT
+          END IF
+        END DO
+      END DO
+      DEALLOCATE(mill, coeff)
+      CALL ortho_gs(orb)
+    ELSE
+      IF (ALLOCATED(orb_k)) DEALLOCATE(orb_k)
+      ALLOCATE(orb_k(ngkx_l_of(), nstate, nkpt))
+      orb_k = (0.0_dp, 0.0_dp)
+      IF (ALLOCATED(dorb_k)) DEALLOCATE(dorb_k)
+      IF (ALLOCATED(dir_prev_k)) DEALLOCATE(dir_prev_k)
+      CALL map_k_coeffs(ntot, kkey, kcoeff)
+      DEALLOCATE(kkey, kcoeff, kkey_loc, ksave)
+      CALL k_restart_ortho()
+    END IF
+
+    ALLOCATE(rho(max_fft, nspin_den), rho_g(ngrho_l, nspin_den))
+    rho = 0.0_dp
+    rho_g = (0.0_dp, 0.0_dp)
+
+    IF (l_upf) THEN
+      CALL form_factor_upf()
+    ELSE
+      CALL form_factor()
+    END IF
+    IF (any_nlcc) CALL nlcc_form_factor()
+    CALL exp_igrxfactor()
+    IF (l_upf) THEN
+      CALL upf_nlpro()
+    ELSE
+      CALL nlpro()
+    END IF
+    IF (.NOT. gamma_point) CALL build_twnl_k()
+    CALL hfx_kernel_reset()
+    CALL hfx_kernel_reset_k()
+    IF (use_ace_of()) THEN
+      CALL ace_finalize()
+      CALL status_ace_on()
+    END IF
+    ace_valid = .FALSE.
+    ace_k_valid = .FALSE.
+    a_basis = a_cell
+    basis_known = .TRUE.
+    IF (ionode) WRITE(6, '(A,I8,A,3I6)') '  plane waves ', ngpw, '  mesh ', nrgrids
   END SUBROUTINE cell_basis_rebuild
+
+  LOGICAL FUNCTION g0_stat_of()
+    USE cell_types, ONLY: g0_stat
+    g0_stat_of = g0_stat
+  END FUNCTION g0_stat_of
+
+  INTEGER FUNCTION ngkx_l_of()
+    USE kpoint_types, ONLY: ngkx_l
+    ngkx_l_of = ngkx_l
+  END FUNCTION ngkx_l_of
+
+  LOGICAL FUNCTION use_ace_of()
+    USE electronic_state, ONLY: use_ace
+    use_ace_of = use_ace
+  END FUNCTION use_ace_of
+
+  SUBROUTINE status_ace_on()
+    USE electronic_state, ONLY: status_ace
+    status_ace = .TRUE.
+  END SUBROUTINE status_ace_on
+
+  SUBROUTINE drop_ptr_c1(p)
+    COMPLEX(KIND=dp), POINTER :: p(:)
+    IF (ASSOCIATED(p)) DEALLOCATE(p)
+    NULLIFY(p)
+  END SUBROUTINE drop_ptr_c1
+
+  SUBROUTINE drop_basis_arrays()
+    USE cell_types, ONLY: gvec, hg, inyh, mapgp, nrgrids_l, nrlead, nrlead_l, nrxplane, Ggridinfo
+    USE electronic_state, ONLY: dorb, orb, rho, rho_g, v_pot
+    USE fft_maps, ONLY: map_grid1d_m, map_grid1d_m_pw, map_grid1d_p, map_grid1d_p_pw, xscatter_fft_cat
+    USE ions_types, ONLY: beta_g, beta_psi, eigr, eigr_pw, eigrxrhos, eigrxvps, rhos, vps
+    USE kpoint_types, ONLY: beta_g_k, beta_psi_k, fft_idx_k, hgk, igk, ngk, ngk_l
+    USE cell_types, ONLY: gamma_point
+
+    IF (ASSOCIATED(orb)) DEALLOCATE(orb)
+    IF (ASSOCIATED(dorb)) DEALLOCATE(dorb)
+    IF (ASSOCIATED(rho)) DEALLOCATE(rho)
+    IF (ASSOCIATED(rho_g)) DEALLOCATE(rho_g)
+    IF (ASSOCIATED(v_pot)) DEALLOCATE(v_pot)
+    NULLIFY(orb, dorb, rho, rho_g, v_pot)
+    IF (ASSOCIATED(eigr)) DEALLOCATE(eigr)
+    IF (ASSOCIATED(eigr_pw)) DEALLOCATE(eigr_pw)
+    IF (ASSOCIATED(eigrxrhos)) DEALLOCATE(eigrxrhos)
+    IF (ASSOCIATED(eigrxvps)) DEALLOCATE(eigrxvps)
+    NULLIFY(eigr, eigr_pw, eigrxrhos, eigrxvps)
+    IF (ASSOCIATED(beta_g)) DEALLOCATE(beta_g)
+    IF (ASSOCIATED(beta_psi)) DEALLOCATE(beta_psi)
+    NULLIFY(beta_g, beta_psi)
+    IF (ASSOCIATED(vps)) DEALLOCATE(vps)
+    IF (ASSOCIATED(rhos)) DEALLOCATE(rhos)
+    NULLIFY(vps, rhos)
+    IF (ASSOCIATED(gvec)) DEALLOCATE(gvec)
+    IF (ASSOCIATED(hg)) DEALLOCATE(hg)
+    IF (ASSOCIATED(inyh)) DEALLOCATE(inyh)
+    IF (ASSOCIATED(mapgp)) DEALLOCATE(mapgp)
+    IF (ASSOCIATED(nrlead)) DEALLOCATE(nrlead)
+    IF (ASSOCIATED(nrxplane)) DEALLOCATE(nrxplane)
+    IF (ASSOCIATED(nrgrids_l)) DEALLOCATE(nrgrids_l)
+    IF (ASSOCIATED(nrlead_l)) DEALLOCATE(nrlead_l)
+    IF (ASSOCIATED(Ggridinfo)) DEALLOCATE(Ggridinfo)
+    NULLIFY(gvec, hg, inyh, mapgp, nrlead, nrxplane, nrgrids_l, nrlead_l, Ggridinfo)
+    IF (ASSOCIATED(map_grid1d_p)) DEALLOCATE(map_grid1d_p)
+    IF (ASSOCIATED(map_grid1d_m)) DEALLOCATE(map_grid1d_m)
+    IF (ASSOCIATED(map_grid1d_p_pw)) DEALLOCATE(map_grid1d_p_pw)
+    IF (ASSOCIATED(map_grid1d_m_pw)) DEALLOCATE(map_grid1d_m_pw)
+    IF (ASSOCIATED(xscatter_fft_cat)) DEALLOCATE(xscatter_fft_cat)
+    NULLIFY(map_grid1d_p, map_grid1d_m, map_grid1d_p_pw, map_grid1d_m_pw, xscatter_fft_cat)
+    IF (.NOT. gamma_point) THEN
+      IF (ALLOCATED(ngk_l)) DEALLOCATE(ngk_l)
+      IF (ALLOCATED(ngk)) DEALLOCATE(ngk)
+      IF (ALLOCATED(igk)) DEALLOCATE(igk)
+      IF (ALLOCATED(fft_idx_k)) DEALLOCATE(fft_idx_k)
+      IF (ALLOCATED(hgk)) DEALLOCATE(hgk)
+      IF (ALLOCATED(beta_g_k)) DEALLOCATE(beta_g_k)
+      IF (ALLOCATED(beta_psi_k)) DEALLOCATE(beta_psi_k)
+    END IF
+  END SUBROUTINE drop_basis_arrays
+
+  ! Local k coefficients, keyed by (ik, ix, iy, iz, sign).
+  SUBROUTINE save_k_coeffs(nloc, nmax, key, coeff)
+    USE cell_types, ONLY: inyh, ngpw_l, nrgrids
+    USE electronic_state, ONLY: nstate
+    USE kpoint_types, ONLY: igk, ngk_l, nkpt, orb_k
+    USE kpoints, ONLY: k_pool_owns
+    USE mympi, ONLY: MPI_GlobMaxR2s
+    USE parallel_env, ONLY: n_cp_grps
+    INTEGER, INTENT(OUT) :: nloc, nmax
+    INTEGER, ALLOCATABLE, INTENT(OUT) :: key(:, :)
+    COMPLEX(KIND=dp), ALLOCATABLE, INTENT(OUT) :: coeff(:)
+    INTEGER :: ik, m, ib, slot, nh1, nh2, nh3, isign, n
+    REAL(KIND=dp) :: nreal
+
+    nloc = 0
+    DO ik = 1, nkpt
+      IF (n_cp_grps > 1) THEN
+        IF (.NOT. k_pool_owns(ik)) CYCLE
+      END IF
+      nloc = nloc + ngk_l(ik) * nstate
+    END DO
+    nreal = REAL(nloc, KIND=dp)
+    CALL MPI_GlobMaxR2s(nreal)
+    nmax = NINT(nreal)
+    IF (nmax < 1) nmax = 1
+    ALLOCATE(key(5, nmax), coeff(nmax))
+    key = 0
+    coeff = (0.0_dp, 0.0_dp)
+    nh1 = nrgrids(1) / 2 + 1
+    nh2 = nrgrids(2) / 2 + 1
+    nh3 = nrgrids(3) / 2 + 1
+    n = 0
+    DO ik = 1, nkpt
+      IF (n_cp_grps > 1) THEN
+        IF (.NOT. k_pool_owns(ik)) CYCLE
+      END IF
+      DO ib = 1, nstate
+        DO m = 1, ngk_l(ik)
+          slot = igk(m, ik)
+          IF (slot <= ngpw_l) THEN
+            isign = 1
+          ELSE
+            slot = slot - ngpw_l
+            isign = -1
+          END IF
+          n = n + 1
+          key(1, n) = ik
+          key(2, n) = isign * (inyh(1, slot) - nh1)
+          key(3, n) = isign * (inyh(2, slot) - nh2)
+          key(4, n) = isign * (inyh(3, slot) - nh3)
+          key(5, n) = ib
+          coeff(n) = orb_k(m, ib, ik)
+        END DO
+      END DO
+    END DO
+  END SUBROUTINE save_k_coeffs
+
+  SUBROUTINE gather_k_coeffs(nloc, nmax, key_loc, coeff_loc, ntot, key, coeff)
+    USE mympi, ONLY: MPI_IBcast, MPI_RBcast, MPI_RecvC, MPI_RecvI, MPI_SendC, MPI_SendI
+    USE parallel_env, ONLY: icpu, ncpu
+    INTEGER, INTENT(IN) :: nloc, nmax
+    INTEGER, INTENT(IN) :: key_loc(:, :)
+    COMPLEX(KIND=dp), INTENT(IN) :: coeff_loc(:)
+    INTEGER, INTENT(OUT) :: ntot
+    INTEGER, ALLOCATABLE, INTENT(OUT) :: key(:, :)
+    COMPLEX(KIND=dp), ALLOCATABLE, INTENT(OUT) :: coeff(:)
+    INTEGER :: ip, base
+    INTEGER, ALLOCATABLE :: key_flat(:)
+    REAL(KIND=dp), ALLOCATABLE :: coeff_re(:)
+
+    ntot = nmax * ncpu
+    ALLOCATE(key(5, ntot), coeff(ntot), key_flat(5 * ntot), coeff_re(2 * ntot))
+    key = 0
+    coeff = (0.0_dp, 0.0_dp)
+    IF (icpu == 1) THEN
+      key(:, 1:nmax) = key_loc
+      coeff(1:nmax) = coeff_loc
+      DO ip = 2, ncpu
+        base = (ip - 1) * nmax
+        CALL MPI_RecvI(key(1, base + 1), 5 * nmax, ip, 7100 + ip)
+        CALL MPI_RecvC(coeff(base + 1), nmax, ip, 7200 + ip)
+      END DO
+    ELSE
+      CALL MPI_SendI(key_loc, 5 * nmax, 1, 7100 + icpu)
+      CALL MPI_SendC(coeff_loc, nmax, 1, 7200 + icpu)
+    END IF
+    key_flat = RESHAPE(key, [5 * ntot])
+    CALL MPI_IBcast(key_flat, 5 * ntot)
+    key = RESHAPE(key_flat, [5, ntot])
+    coeff_re(1:2 * ntot:2) = REAL(coeff, KIND=dp)
+    coeff_re(2:2 * ntot:2) = AIMAG(coeff)
+    CALL MPI_RBcast(coeff_re, 2 * ntot)
+    coeff = CMPLX(coeff_re(1:2 * ntot:2), coeff_re(2:2 * ntot:2), KIND=dp)
+    DEALLOCATE(key_flat, coeff_re)
+  END SUBROUTINE gather_k_coeffs
+
+  SUBROUTINE map_k_coeffs(ntot, key, coeff)
+    USE cell_types, ONLY: inyh, ngpw_l, nrgrids
+    USE electronic_state, ONLY: nstate
+    USE kpoint_types, ONLY: igk, ngk_l, nkpt, orb_k
+    USE kpoints, ONLY: k_pool_owns
+    USE parallel_env, ONLY: n_cp_grps
+    INTEGER, INTENT(IN) :: ntot, key(:, :)
+    COMPLEX(KIND=dp), INTENT(IN) :: coeff(:)
+    INTEGER :: ik, m, ib, slot, nh1, nh2, nh3, isign, ix, iy, iz, j
+
+    nh1 = nrgrids(1) / 2 + 1
+    nh2 = nrgrids(2) / 2 + 1
+    nh3 = nrgrids(3) / 2 + 1
+    DO ik = 1, nkpt
+      IF (n_cp_grps > 1) THEN
+        IF (.NOT. k_pool_owns(ik)) CYCLE
+      END IF
+      DO m = 1, ngk_l(ik)
+        slot = igk(m, ik)
+        IF (slot <= ngpw_l) THEN
+          isign = 1
+        ELSE
+          slot = slot - ngpw_l
+          isign = -1
+        END IF
+        ix = isign * (inyh(1, slot) - nh1)
+        iy = isign * (inyh(2, slot) - nh2)
+        iz = isign * (inyh(3, slot) - nh3)
+        DO ib = 1, nstate
+          DO j = 1, ntot
+            IF (key(1, j) == ik .AND. key(5, j) == ib .AND. &
+                 key(2, j) == ix .AND. key(3, j) == iy .AND. key(4, j) == iz) THEN
+              orb_k(m, ib, ik) = coeff(j)
+              EXIT
+            END IF
+          END DO
+        END DO
+      END DO
+    END DO
+  END SUBROUTINE map_k_coeffs
 
   !==========================================================================
   ! cell_basis_is_valid
