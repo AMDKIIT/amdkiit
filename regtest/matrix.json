@@ -126,6 +126,10 @@
   {"case": "si_cell_shape", "np": 1, "groups": 1, "etol": 1e-5, "ftol": 5e-4, "expect": "CELL OPTIMIZATION CONVERGED"},
   {"case": "si_cell_restart", "np": 2, "groups": 2, "etol": 1e-5, "ftol": 5e-4, "expect": "CELL OPTIMIZATION CONVERGED"},
   {"case": "si_cell_maxbasis", "np": 1, "groups": 1, "expect": "CELL OPTIMIZATION STOPPED: MAX_BASIS"},
-  {"case": "si_lda_stress", "np": 1, "groups": 1}
+  {"case": "si_lda_stress", "np": 1, "groups": 1},
+  {"case": "xc_stop_mgga", "np": 1, "groups": 1, "stops": "ERROR: functional MGGA_X_SCAN is not supported"},
+  {"case": "xc_stop_mgga", "np": 2, "groups": 1, "stops": "ERROR: functional MGGA_X_SCAN is not supported"},
+  {"case": "xc_stop_hyb_lda", "np": 1, "groups": 1, "stops": "ERROR: functional HYB_LDA_XC_LDA0 is not supported"},
+  {"case": "xc_stop_mts_low", "np": 1, "groups": 1, "stops": "ERROR: functional MGGA_X_R2SCAN is not supported"}
  ]
 }
