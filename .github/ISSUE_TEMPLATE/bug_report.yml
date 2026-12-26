@@ -12,7 +12,7 @@ body:
     attributes:
       label: AMDKIIT version
       description: Printed at the top of the output, or the git commit hash.
-      placeholder: "2.0.4"
+      placeholder: "2.0.5"
     validations:
       required: true
   - type: dropdown

@@ -3,7 +3,7 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.0.5] - 2026-12-26
 
 ### Fixed
 
@@ -183,6 +183,7 @@ First release of the rewritten code. The executable is now `amdkiit2.x`.
 First public version. See the
 [v1.0.0 release](https://github.com/AMDKIIT/amdkiit/releases/tag/v1.0.0).
 
+[2.0.5]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.5
 [2.0.4]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.4
 [2.0.3]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.3
 [2.0.2]: https://github.com/AMDKIIT/amdkiit/releases/tag/v2.0.2
