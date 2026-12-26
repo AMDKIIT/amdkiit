@@ -58,6 +58,10 @@ driver exits with status 1 if any run fails. It needs Python 3 only.
 Every case runs on 1 MPI rank. A selection also runs on 2 ranks, and with
 `MPI_GROUPS: 2`, to exercise the parallel code paths.
 
+An input that must be refused has `"stops"` in `matrix.json`, with the expected
+message. The run passes if it stops with an error, prints that message and prints
+no energy. It has no reference entry.
+
 A run may set its own energy tolerance with `"etol"` in `matrix.json`. The
 open-shell cases `ch_pbe_bomd` and `ch_pbe_mts` use 1e-2 Ha and
 `n1_tih4_triplet` uses 2e-2 Ha: after only two steps from the starting guess,
@@ -79,6 +83,7 @@ threads, by up to 1.3e-2 Ha. All other runs use the default 1e-6 Ha.
 | `bands_*` | Band energies at fixed density: *k* path with *k* pools (Si), open shell (O₂) |
 | `dos_*` | Density of states: H₂O (two species, the lighter one first), open shell O₂ with *k* pools |
 | `tisih6_*`, `sih6_*` | Three species: UPF, and two species with an odd number of electrons |
+| `xc_stop_*` | Functionals that are not available: the run must stop with a message |
 | `n1_*` | Nonlinear core correction (UPF) |
 
 ## Adding a case

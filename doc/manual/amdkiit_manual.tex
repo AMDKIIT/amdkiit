@@ -1094,7 +1094,7 @@ Supported LibXC families:
 \item[GGA\_*] \Avail
 \item[HYB\_GGA\_*] \Avail{} Global hybrids. The exact-exchange part is computed
   with the bare Coulomb kernel.
-\item[MGGA\_*, HYB\_MGGA\_*] \NotAvail{} Meta-GGA functionals are not evaluated.
+\item[MGGA\_*, HYB\_MGGA\_*, HYB\_LDA\_*] \NotAvail{} The run stops.
 \item[Range-separated hybrids (HSE, CAM, \dots)] \NotAvail{} The screened kernel
   is not implemented; only the global fraction is used.
 \item[van der Waals corrections (DFT-D, vdW-DF)] \NotAvail.
@@ -1527,7 +1527,7 @@ Option & What happens / what to use instead \\
 \kwref{MD-THERMO}{THERMOSTAT} other than \texttt{SINR} & Run stops. \\
 \kwref{TASK}{TASK}: Car--Parrinello, cell optimization, other & Run stops. \\
 \kwref{SYMMETRY}{SYMMETRY}: IBRAV 9, 10, 11, 13 & Not programmed; use \texttt{TRICLINIC}. \\
-\kwref{DFT-XC}{Meta-GGA, hybrid meta-GGA} & Not evaluated. \\
+\kwref{DFT-XC}{Meta-GGA, hybrid meta-GGA, hybrid LDA} & Run stops. \\
 \kwref{DFT-XC}{Range-separated hybrids} & Screened exchange kernel not implemented. \\
 Dispersion corrections & Not implemented. \\
 Ultrasoft / PAW pseudopotentials & Not implemented. \\

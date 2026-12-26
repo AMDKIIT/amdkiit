@@ -112,6 +112,10 @@
   {"case": "dos_o2", "np": 1, "groups": 1},
   {"case": "dos_o2", "np": 2, "groups": 2},
   {"case": "tisih6_upf", "np": 2, "groups": 1},
-  {"case": "sih6_odd", "np": 1, "groups": 1}
+  {"case": "sih6_odd", "np": 1, "groups": 1},
+  {"case": "xc_stop_mgga", "np": 1, "groups": 1, "stops": "ERROR: functional MGGA_X_SCAN is not supported"},
+  {"case": "xc_stop_mgga", "np": 2, "groups": 1, "stops": "ERROR: functional MGGA_X_SCAN is not supported"},
+  {"case": "xc_stop_hyb_lda", "np": 1, "groups": 1, "stops": "ERROR: functional HYB_LDA_XC_LDA0 is not supported"},
+  {"case": "xc_stop_mts_low", "np": 1, "groups": 1, "stops": "ERROR: functional MGGA_X_R2SCAN is not supported"}
  ]
 }

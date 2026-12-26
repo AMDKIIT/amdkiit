@@ -3,6 +3,23 @@
 All notable changes to AMDKIIT are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Meta-GGA functionals (`MGGA_*`, `HYB_MGGA_*`) and hybrid LDA functionals
+  (`HYB_LDA_*`) are not available, but the program accepted their names. The run
+  then finished without this part of the exchange-correlation energy and
+  potential and printed no message. Such a run now stops when the input is read.
+  This includes `LOW_FUNC` of an MTS run. The versions 2.0.0 to 2.0.4 are affected.
+  **Check old runs:** the energies, forces and orbitals of a run with one of these
+  functionals are wrong. Repeat it with an LDA, GGA or hybrid GGA functional. All
+  other runs were not affected.
+
+### Changed
+
+- New regression cases `xc_stop_*`. The test driver accepts inputs that must stop.
+
 ## [2.0.4] - 2026-12-25
 
 ### Fixed

@@ -133,6 +133,9 @@ MODULE xc
         case(XC_FAMILY_GGA, XC_FAMILY_HYB_GGA)
           call xc_f03_gga_exc_vxc(xc_func, nnr1, ro(1), grad(1,1), ex(1),vpot_(1),vsigma(1))
           vsigma_tot(:,ir) = vsigma_tot(:,ir) + scale(ir) * vsigma(:) *2.0_dp
+        case default
+          write(6,'(2A)') 'ERROR: cal_vpot_ex: functional family not supported: ', trim(func_string(ir))
+          stop 1
         end select
         CALL xc_f03_func_end(xc_func)
         do i = 1, nnr1
@@ -226,6 +229,9 @@ MODULE xc
             vsigma_tot(i,1) = vsigma_tot(i,1) + scale(ir) * vsigma_(1) * fact3
             vsigma_tot(i,2) = vsigma_tot(i,2) + scale(ir) * vsigma_(3) * fact3
             vsigma_tot(i,3) = vsigma_tot(i,3) + scale(ir) * vsigma_(2) * fact3*0.5_dp
+          case default
+            write(6,'(2A)') 'ERROR: cal_vpot_ex: functional family not supported: ', trim(func_string(ir))
+            stop 1
           end select
           CALL xc_f03_func_end(xc_func)
 

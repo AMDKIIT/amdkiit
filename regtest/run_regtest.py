@@ -129,7 +129,12 @@ def run_one(entry, exe, mpirun, workdir, timeout):
             return {"returncode": rc, "finished": False, "energies": {},
                     "wall_s": round(time.time() - t0, 1)}
     rc = launch(entry, exe, mpirun, rundir, timeout, "input.yaml", "amdkiit")
-    return collect(rundir, rc, t0)
+    res = collect(rundir, rc, t0)
+    # An input that must be refused names its message ("stops" in the matrix).
+    if "stops" in entry:
+        with open(os.path.join(rundir, "amdkiit.out")) as f:
+            res["stopped"] = entry["stops"] in f.read()
+    return res
 
 
 def launch(entry, exe, mpirun, rundir, timeout, inp, stem):
@@ -175,6 +180,14 @@ def collect(rundir, rc, t0):
 def sanity(res):
     """Checks that need no reference: the run finished and printed finite energies."""
     problems = []
+    if "stopped" in res:            # the input must be refused with a message
+        if res["returncode"] in (0, 124):
+            problems.append(f"exit code {res['returncode']}, expected an error stop")
+        if not res["stopped"]:
+            problems.append("expected message is missing")
+        if res["energies"]:
+            problems.append("energies printed")
+        return problems
     if res["returncode"] != 0:
         problems.append(f"exit code {res['returncode']}")
     if not res["finished"]:
@@ -274,7 +287,7 @@ def main():
             res = fut.result()
             results[rid] = res
             problems = sanity(res)
-            if reference is not None and not problems:
+            if reference is not None and not problems and "stopped" not in res:
                 if rid in reference:
                     # A run may set its own "etol" in the matrix (see README).
                     etol = futures[fut].get("etol", args.etol)
