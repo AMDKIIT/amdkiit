@@ -61,6 +61,10 @@ driver exits with status 1 if any run fails. It needs Python 3 only.
 Every case runs on 1 MPI rank. A selection also runs on 2 ranks, and with
 `MPI_GROUPS: 2`, to exercise the parallel code paths.
 
+An input that must be refused has `"stops"` in `matrix.json`, with the expected
+message. The run passes if it stops with an error, prints that message and prints
+no energy. It has no reference entry.
+
 A run may set its own energy and force tolerance with `"etol"` and `"ftol"` in
 `matrix.json`, and a line that its output must contain with `"expect"`. The
 open-shell cases `ch_pbe_bomd` and `ch_pbe_mts` use 1e-2 Ha and
@@ -83,6 +87,7 @@ threads, by up to 1.3e-2 Ha. All other runs use the default 1e-6 Ha.
 | `bands_*` | Band energies at fixed density: *k* path with *k* pools (Si), open shell (O₂) |
 | `dos_*` | Density of states: H₂O (two species, the lighter one first), open shell O₂ with *k* pools |
 | `tisih6_*`, `sih6_*` | Three species: UPF, and two species with an odd number of electrons |
+| `xc_stop_*` | Functionals that are not available: the run must stop with a message |
 | `n1_*` | Nonlinear core correction (UPF) |
 | `si_cell_*`, `h2o_cell_*`, `o2_cell_*` | Cell optimization: Si (KB, UPF with core correction, PBE0, ACE, $k$), water, O$_2$ triplet |
 | `si_cell_relax`, `_axes`, `_shape`, `_restart`, `_maxbasis` | Converged cell optimization with $k$ points: all variables, `AXES` and `SHAPE` under pressure on a skewed cell, restart on two groups with the Pulay correction; stop at `MAX_BASIS` under high pressure (Γ) |

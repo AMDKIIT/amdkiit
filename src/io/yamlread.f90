@@ -734,6 +734,7 @@ DO nscale = 1,3
     ENDIF
     CALL xc_f03_func_init(xc_func, func_id_check, XC_UNPOLARIZED)
     xc_info = xc_f03_func_get_info(xc_func)
+    CALL check_xc_family(func_string(nscale), xc_f03_func_info_get_family(xc_info))
     SELECT CASE(xc_f03_func_info_get_family(xc_info))
     CASE(XC_FAMILY_HYB_GGA, XC_FAMILY_HYB_MGGA)
       is_hybrid_func    = .TRUE.
@@ -803,6 +804,7 @@ IF (use_mts) THEN
        ENDIF
        CALL xc_f03_func_init(xc_func, func_id_check, XC_UNPOLARIZED)
        xc_info = xc_f03_func_get_info(xc_func)
+       CALL check_xc_family(func_string_low(nscale), xc_f03_func_info_get_family(xc_info))
        SELECT CASE(xc_f03_func_info_get_family(xc_info))
        CASE(XC_FAMILY_HYB_GGA, XC_FAMILY_HYB_MGGA)
          is_hybrid_func_low = .TRUE.
@@ -1283,6 +1285,27 @@ SUBROUTINE lowercase_inplace(s)
     IF (c >= ICHAR('A') .AND. c <= ICHAR('Z')) s(i:i) = CHAR(c + 32)
   END DO
 END SUBROUTINE lowercase_inplace
+
+! Stops unless cal_vpot_ex (xc.f90) evaluates this LibXC family. The list must
+! match the SELECT CASE blocks there.
+SUBROUTINE check_xc_family(name, family)
+  USE parallel_env, ONLY: ionode
+  USE xc_f03_lib_m, ONLY: XC_FAMILY_LDA, XC_FAMILY_GGA, XC_FAMILY_HYB_GGA
+  IMPLICIT NONE
+  CHARACTER(LEN=*), INTENT(IN) :: name
+  INTEGER, INTENT(IN) :: family
+
+  SELECT CASE (family)
+  CASE (XC_FAMILY_LDA, XC_FAMILY_GGA, XC_FAMILY_HYB_GGA)
+    RETURN
+  END SELECT
+  IF (ionode) THEN
+    WRITE(6, '(3A)') 'ERROR: functional ', TRIM(name), ' is not supported.'
+    WRITE(6, '(A)') '       Only LDA_*, GGA_* and HYB_GGA_* functionals of LibXC are available.'
+    FLUSH(6)
+  END IF
+  STOP 1
+END SUBROUTINE check_xc_family
 
 SUBROUTINE CHECK_ERROR(msg)
   USE yaml
